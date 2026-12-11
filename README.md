@@ -7,6 +7,8 @@ A small website for station rotations (reviews, labs, centres).
 3. Pick the number of stations (2 to 12), and add station names if you like.
 4. **Make rotation**: every student visits every station once, group sizes stay even, and groups are mixed so the same students aren't always together.
 
+A round timer stays at the top of the screen as you scroll: set the minutes, start or pause, and an optional chime plays at zero. **Next round** moves everyone on and restarts the timer.
+
 Views: by round, by student, and one round at a time for the projector (it remembers the round you're on). Print or save as PDF, download a CSV, or copy as text.
 
 ## Privacy

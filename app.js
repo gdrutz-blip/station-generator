@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var KEY = { lists: 'sg.lists', current: 'sg.current', away: 'sg.away', settings: 'sg.settings', last: 'sg.last' };
+  var KEY = { timer: 'sg.timer', lists: 'sg.lists', current: 'sg.current', away: 'sg.away', settings: 'sg.settings', last: 'sg.last' };
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
@@ -169,6 +169,7 @@
       var l = current();
       last = { className: l ? l.name : '', date: today(), names: names, labels: stationLabels(s), assign: res.assign,
         stations: res.stations, rounds: res.rounds, stats: res.stats, apartCount: ap.pairs.length, screenRound: 0 };
+      resetTimer();
       save(KEY.last, last);
       btns.forEach(function (b) { b.disabled = false; });
       $('make').textContent = 'Make rotation';
@@ -216,6 +217,7 @@
       g.forEach(function (m, s) { grid.appendChild(stationCard(last.labels[s], m, s)); });
       box.appendChild(grid); br.appendChild(box);
     }
+    markCurrent(false);
 
     var bs = $('byStudent'); bs.innerHTML = '';
     bs.appendChild(el('p', 'hint no-print', 'Each student\'s station for every round.'));
@@ -240,18 +242,31 @@
     var grid = $('screenGrid'); grid.innerHTML = '';
     groupsFor(r).forEach(function (m, s) { grid.appendChild(stationCard(last.labels[s], m, s)); });
   }
-  function moveRound(d) { last.screenRound = Math.max(0, Math.min(last.rounds - 1, (last.screenRound || 0) + d)); save(KEY.last, last); renderScreen(); }
-  $('prevRound').onclick = function () { moveRound(-1); };
-  $('nextRound').onclick = function () { moveRound(1); };
+  function moveRound(d) {
+    var r = Math.max(0, Math.min(last.rounds - 1, (last.screenRound || 0) + d));
+    if (r === (last.screenRound || 0)) return false;
+    last.screenRound = r; save(KEY.last, last); renderScreen(); markCurrent(true);
+    return true;
+  }
+  function markCurrent(scroll) {
+    var r = last ? last.screenRound || 0 : 0;
+    document.querySelectorAll('#byRound .round').forEach(function (box, i) {
+      box.classList.toggle('current', i === r);
+      if (scroll && i === r && view === 'byRound' && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    updateTimer();
+  }
+  $('prevRound').onclick = function () { nextRound(-1); };
+  $('nextRound').onclick = function () { nextRound(1); };
   $('fullscreen').onclick = function () {
-    var s = $('screen');
+    var s = $('results');
     if (document.fullscreenElement) document.exitFullscreen();
-    else if (s.requestFullscreen) s.requestFullscreen();
+    else if (s.requestFullscreen) { setView('screen'); s.requestFullscreen(); }
   };
   document.addEventListener('keydown', function (e) {
     if ($('screen').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); moveRound(1); }
-    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); moveRound(-1); }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); nextRound(1); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); nextRound(-1); }
   });
 
   var view = 'byRound';
@@ -300,6 +315,78 @@
     else { fallback(t); done(); }
   };
   function fallback(t) { var ta = el('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); }
+
+
+  // ---------- round timer ----------
+  var timer = load(KEY.timer, { minutes: 8, sound: true, endsAt: 0, left: 0 });
+  if (!timer.left && !timer.endsAt) timer.left = timer.minutes * 60000;
+  var chimed = false, audio = null;
+  function remaining() { return timer.endsAt ? Math.max(0, timer.endsAt - Date.now()) : timer.left; }
+  function fmt(ms) { var t = Math.ceil(ms / 1000), m = Math.floor(t / 60), sec = t % 60; return m + ':' + (sec < 10 ? '0' : '') + sec; }
+  function saveTimer() { save(KEY.timer, timer); }
+  function updateTimer() {
+    if (!last) return;
+    var ms = remaining(), bar = $('timerBar'), running = !!timer.endsAt;
+    $('tRound').textContent = 'Round ' + ((last.screenRound || 0) + 1) + ' of ' + last.rounds;
+    $('tTime').textContent = fmt(ms);
+    var done = running && ms === 0;
+    $('tStart').textContent = done ? '▶ Restart' : running ? '❚❚ Pause' : (ms < timer.minutes * 60000 && ms > 0 ? '▶ Resume' : '▶ Start');
+    bar.classList.toggle('running', running && !done);
+    bar.classList.toggle('low', running && ms > 0 && ms <= 30000);
+    bar.classList.toggle('done', done);
+    var lastRound = (last.screenRound || 0) >= last.rounds - 1;
+    $('tNext').textContent = done ? (lastRound ? 'Time! All rounds done' : 'Time! Next round ▶') : 'Next round ▶';
+    $('tNext').disabled = lastRound;
+    $('tPrev').disabled = (last.screenRound || 0) === 0;
+    $('tSound').setAttribute('aria-pressed', timer.sound ? 'true' : 'false');
+    if (done && !chimed) { chimed = true; if (timer.sound) chime(); }
+  }
+  function chime() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.45, 0.9].forEach(function (at) {
+        [880, 1320].forEach(function (f) {
+          var o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + at;
+          o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+          g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4);
+          o.start(t0); o.stop(t0 + 0.42);
+        });
+      });
+    } catch (e) {}
+  }
+  function unlockAudio() {
+    // Browsers only allow sound after a tap, so prepare it on Start.
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) {}
+  }
+  function startTimer() { if (remaining() === 0) timer.left = timer.minutes * 60000; timer.endsAt = Date.now() + timer.left; chimed = false; saveTimer(); }
+  function pauseTimer() { timer.left = remaining(); timer.endsAt = 0; saveTimer(); }
+  function resetTimer() { timer.endsAt = 0; timer.left = timer.minutes * 60000; chimed = false; saveTimer(); updateTimer(); }
+  $('tStart').onclick = function () { if (timer.endsAt && remaining() > 0) pauseTimer(); else { if (timer.sound) unlockAudio(); startTimer(); } updateTimer(); };
+  $('tReset').onclick = resetTimer;
+  function changeMinutes(d) {
+    var running = !!timer.endsAt && remaining() > 0;
+    if (running) { timer.endsAt = Math.max(Date.now() + 1000, timer.endsAt + d * 60000); }
+    else {
+      var full = remaining() === timer.minutes * 60000 || remaining() === 0;
+      timer.minutes = Math.max(1, Math.min(60, timer.minutes + d));
+      timer.left = full ? timer.minutes * 60000 : Math.max(1000, timer.left + d * 60000);
+      timer.endsAt = 0; chimed = false;
+    }
+    saveTimer(); updateTimer();
+  }
+  $('tMinus').onclick = function () { changeMinutes(-1); };
+  $('tPlus').onclick = function () { changeMinutes(1); };
+  $('tSound').onclick = function () { timer.sound = !timer.sound; if (timer.sound) unlockAudio(); saveTimer(); updateTimer(); };
+  function nextRound(d) {
+    var wasRunning = !!timer.endsAt;
+    if (!moveRound(d)) return;
+    timer.left = timer.minutes * 60000; timer.endsAt = 0; chimed = false;
+    if (wasRunning && d > 0) startTimer();
+    saveTimer(); updateTimer();
+  }
+  $('tNext').onclick = function () { nextRound(1); };
+  $('tPrev').onclick = function () { nextRound(-1); };
+  setInterval(function () { if (timer.endsAt) updateTimer(); }, 250);
 
   function renderAll() { renderLists(); renderChips(); renderRounds(); renderInfo(); renderResults(); }
   $('stations').value = settings.stations || 6;

@@ -69,6 +69,17 @@
   </section>
 
   <section class="card" id="results" hidden>
+    <div id="timerBar" class="timerbar no-print">
+      <span id="tRound" class="tround"></span>
+      <button id="tPrev" class="btn ghost" aria-label="Previous round">◀</button>
+      <button id="tMinus" class="btn ghost" aria-label="One minute less">−1</button>
+      <span id="tTime" class="ttime">8:00</span>
+      <button id="tPlus" class="btn ghost" aria-label="One minute more">+1</button>
+      <button id="tStart" class="btn">▶ Start</button>
+      <button id="tReset" class="btn ghost" aria-label="Reset timer">↺</button>
+      <button id="tSound" class="btn ghost" aria-pressed="true" title="Chime when time is up">🔔</button>
+      <button id="tNext" class="btn ghost">Next round ▶</button>
+    </div>
     <div class="row no-print">
       <h2 class="grow">Rotation</h2>
       <button id="reroll" class="btn ghost">↻ Re-roll</button>
@@ -92,7 +103,7 @@
         <button id="fullscreen" class="btn ghost">⛶</button>
       </div>
       <div id="screenGrid" class="grid big"></div>
-      <p class="hint">Arrow keys or space bar move between rounds. It remembers the round you're on, so next period you can pick up where you left off.</p>
+      <p class="hint">Arrow keys move between rounds. It remembers the round you're on, so next period you can pick up where you left off.</p>
     </div>
   </section>
 </main>

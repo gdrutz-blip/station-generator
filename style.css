@@ -32,6 +32,9 @@ summary { cursor: pointer; color: var(--accent); }
 .chip { border: 1px solid var(--line); background: #eef4ff; border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; color: var(--ink); }
 .chip.away { background: #fff; color: #9aa1ae; text-decoration: line-through; border-style: dashed; }
 .summary { margin: 4px 0 10px; }
+.mixdetails { margin-top: 10px; }
+.mixdetails .summary { color: var(--muted); font-size: .95rem; }
+.print-only { display: none; }
 .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
 .tab { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
 .tab.on { background: var(--ink); color: #fff; border-color: var(--ink); }
@@ -102,6 +105,7 @@ td.st { white-space: nowrap; }
 @media print {
   body { background: #fff; }
   .no-print, .tabs { display: none !important; }
+  .print-only { display: block; font-weight: 600; margin: 0 0 8px; }
   .card { border: 0; padding: 0; margin: 0; }
   #byRound, #byStudent { display: block !important; }
   #byStudent { break-before: page; page-break-before: always; }

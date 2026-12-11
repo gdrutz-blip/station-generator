@@ -112,3 +112,9 @@ td.st { white-space: nowrap; }
   .grid { grid-template-columns: repeat(3, 1fr); }
   .station { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+.savedlist { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.savedrow { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.savedrow.on { border-color: var(--accent); background: #f2f6fe; }
+.savedrow .grow { flex: 1; min-width: 0; }
+#savedAs { align-self: center; }

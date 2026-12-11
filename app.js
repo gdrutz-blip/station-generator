@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var KEY = { timer: 'sg.timer', lists: 'sg.lists', current: 'sg.current', away: 'sg.away', settings: 'sg.settings', last: 'sg.last' };
+  var KEY = { timer: 'sg.timer', lists: 'sg.lists', current: 'sg.current', away: 'sg.away', settings: 'sg.settings', last: 'sg.last', saved: 'sg.saved' };
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
@@ -200,15 +200,148 @@
       last = { className: l ? l.name : '', date: today(), names: names, labels: stationLabels(s), assign: res.assign,
         stations: res.stations, rounds: res.rounds, stats: res.stats, apartCount: ap.pairs.length, balanced: res.balanced, screenRound: 0 };
       resetTimer();
-      save(KEY.last, last);
+      save(KEY.last, last); renderSaved();
       btns.forEach(function (b) { b.disabled = false; });
       $('make').textContent = 'Make rotation';
       renderResults(); setView('byRound');
       $('results').scrollIntoView({ behavior: 'smooth' });
     }, 30);
   }
-  $('make').onclick = make;
-  $('reroll').onclick = function () { if (!last || confirm('Make a new mix? The current rotation will be replaced.')) make(); };
+  $('make').onclick = function () {
+    if (last && last.savedId && !confirm('Make a new rotation? "' + last.savedName + '" stays in Saved rotations.')) return;
+    make();
+  };
+  $('reroll').onclick = function () {
+    if (last && last.locked) return;
+    if (!last || confirm('Make a new mix? The current rotation will be replaced.')) make();
+  };
+
+  // ---------- saved rotations ----------
+  var saved = load(KEY.saved, []);
+  function persist() {
+    save(KEY.last, last);
+    if (last && last.savedId) {
+      var e = saved.filter(function (x) { return x.id === last.savedId; })[0];
+      if (e) { e.data = JSON.parse(JSON.stringify(last)); save(KEY.saved, saved); }
+    }
+  }
+  function defaultName() {
+    var d = new Date(), mon = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return ((last.className ? last.className + ' ' : '') + mon).trim();
+  }
+  $('saveRot').onclick = function () {
+    if (!last) return;
+    var name = prompt('Name this rotation (e.g. 8A Cells review):', last.savedName || defaultName());
+    if (name == null) return; name = name.trim() || defaultName();
+    var e = last.savedId && saved.filter(function (x) { return x.id === last.savedId; })[0];
+    if (!e) { e = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }; saved.unshift(e); }
+    last.savedId = e.id; last.savedName = name; last.locked = true;
+    e.name = name; e.savedAt = new Date().toISOString();
+    persist(); renderSaved(); renderSaveState();
+  };
+  $('lockRot').onclick = function () {
+    if (!last) return;
+    if (last.locked && !confirm('Unlock "' + last.savedName + '"? Re-roll will then make a new mix in its place.')) return;
+    last.locked = !last.locked; persist(); renderSaveState();
+  };
+  function renderSaveState() {
+    if (!last) return;
+    var isSaved = !!last.savedId;
+    $('savedAs').textContent = isSaved ? 'Saved as ' + last.savedName : '';
+    $('saveRot').textContent = isSaved ? '💾 Rename' : '💾 Save';
+    $('lockRot').hidden = !isSaved;
+    $('lockRot').textContent = last.locked ? '🔒 Locked' : '🔓 Unlocked';
+    $('lockRot').title = last.locked ? 'Tap to unlock so Re-roll can change it' : 'Tap to lock it again';
+    $('reroll').disabled = !!last.locked;
+    $('reroll').title = last.locked ? 'Unlock this saved rotation to re-roll it' : '';
+  }
+  function renderSaved() {
+    var box = $('savedList'); box.innerHTML = '';
+    if (!saved.length) { box.appendChild(el('p', 'hint', 'None yet. Make a rotation, then tap 💾 Save.')); return; }
+    saved.forEach(function (e) {
+      var row = el('div', 'savedrow' + (last && last.savedId === e.id ? ' on' : ''));
+      var d = e.data, info = d.names.length + ' students, ' + d.stations + ' stations, round ' + ((d.screenRound || 0) + 1) + ' of ' + d.rounds;
+      var txt = el('div', 'grow'); txt.appendChild(el('b', null, e.name)); txt.appendChild(el('div', 'hint', info));
+      row.appendChild(txt);
+      var open = el('button', 'btn ghost', last && last.savedId === e.id ? 'Open now' : 'Open');
+      open.onclick = function () { openSaved(e.id); };
+      var del = el('button', 'btn ghost danger', 'Delete');
+      del.onclick = function () {
+        if (!confirm('Delete "' + e.name + '"?')) return;
+        saved = saved.filter(function (x) { return x.id !== e.id; }); save(KEY.saved, saved);
+        if (last && last.savedId === e.id) { delete last.savedId; delete last.savedName; last.locked = false; save(KEY.last, last); renderSaveState(); }
+        renderSaved();
+      };
+      row.appendChild(open); row.appendChild(del); box.appendChild(row);
+    });
+  }
+  function showRotation(data) {
+    last = data; resetTimer(); save(KEY.last, last);
+    renderResults(); setView('byRound'); renderSaved();
+    markCurrent(false);
+    $('results').scrollIntoView({ behavior: 'smooth' });
+  }
+  function openSaved(id) {
+    var e = saved.filter(function (x) { return x.id === id; })[0]; if (!e) return;
+    if (last && !last.savedId && !confirm('Open "' + e.name + '"? The rotation on screen isn\'t saved and will be replaced.')) return;
+    var data = JSON.parse(JSON.stringify(e.data)); data.savedId = e.id; data.savedName = e.name; data.locked = true;
+    showRotation(data);
+  }
+  // Read a CSV made by this site's ⬇ CSV button.
+  function parseCsv(text) {
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+  function rotationFromCsv(text) {
+    var rows = parseCsv(text.replace(/^\uFEFF/, ''));
+    if (!rows.length || rows[0][0].trim() !== 'Student' || !/^Round 1$/.test((rows[0][1] || '').trim())) return null;
+    var R = rows[0].length - 1, names = [], cells = [];
+    for (var i = 1; i < rows.length; i++) {
+      var r = rows[i]; if (!r.length || !r[0].trim()) break;
+      if (r.length < R + 1) return null;
+      names.push(r[0].trim()); cells.push(r.slice(1, R + 1).map(function (x) { return x.trim(); }));
+    }
+    if (!names.length) return null;
+    var labels = [];
+    cells.forEach(function (c) { c.forEach(function (l) { if (labels.indexOf(l) < 0) labels.push(l); }); });
+    function num(l) { var m = /^(\d+)\./.exec(l) || /^Station (\d+)$/.exec(l); return m ? +m[1] : 1e9; }
+    labels.sort(function (a, b) { return num(a) - num(b) || a.localeCompare(b); });
+    var assign = cells.map(function (c) { return c.map(function (l) { return labels.indexOf(l); }); });
+    // Pair counts for the summary.
+    var tog = {}, maxT = 0, hist = {};
+    for (var rr = 0; rr < R; rr++) for (var a = 0; a < names.length; a++) for (var b = a + 1; b < names.length; b++)
+      if (assign[a][rr] === assign[b][rr]) { var k = a + ',' + b; tog[k] = (tog[k] || 0) + 1; }
+    Object.keys(tog).forEach(function (k) { var c = tog[k]; hist[c] = (hist[c] || 0) + 1; if (c > maxT) maxT = c; });
+    return { className: '', date: today(), names: names, labels: labels, assign: assign, stations: labels.length, rounds: R,
+      stats: { maxTogether: maxT, histogram: hist, apartBroken: 0, loneGroups: 0 }, apartCount: 0, balanced: false, screenRound: 0 };
+  }
+  $('loadCsv').onchange = function () {
+    var f = this.files[0]; this.value = ''; if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var data = rotationFromCsv(String(rd.result));
+      if (!data) { alert('That file doesn\'t look like a CSV from this site. Use the ⬇ CSV button here to make one.'); return; }
+      var guess = f.name.replace(/\.csv$/i, '').replace(/^rotation_?/, '').replace(/_/g, ' ').trim();
+      var m = /^(.*?)\s*(\d{4}-\d{1,2}-\d{1,2})$/.exec(guess);
+      if (m) { data.className = m[1]; data.date = m[2]; }
+      var name = prompt('Name for this rotation:', guess || 'Loaded rotation');
+      if (name == null) return;
+      var e = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name.trim() || 'Loaded rotation', savedAt: new Date().toISOString() };
+      data.savedId = e.id; data.savedName = e.name; data.locked = true;
+      e.data = JSON.parse(JSON.stringify(data)); saved.unshift(e); save(KEY.saved, saved);
+      showRotation(data);
+    };
+    rd.readAsText(f);
+  };
 
   // ---------- results ----------
   function groupsFor(r) {
@@ -240,6 +373,7 @@
     if (last.balanced) msg += st.loneGroups ? ' Balanced in all but ' + st.loneGroups + ' group' + (st.loneGroups > 1 ? 's' : '') + (Math.floor(n / last.stations) <= 3 ? ' (groups of 3 are hard to balance).' : '.') : ' Every group is balanced.';
     if (last.apartCount) msg += st.apartBroken ? ' ⚠ ' + st.apartBroken + ' keep-apart pair(s) couldn\'t be separated.' : ' All keep-apart pairs are separated.';
     $('summary').textContent = msg;
+    renderSaveState();
     $('detailsBox').hidden = false;
     $('detailsLabel').textContent = 'ⓘ Mix details (only you see this)' + (st.apartBroken ? ' ⚠' : '');
     $('printTitle').textContent = (last.className ? last.className + ', ' : '') + last.date;
@@ -323,7 +457,7 @@
   function moveRound(d) {
     var r = Math.max(0, Math.min(last.rounds - 1, (last.screenRound || 0) + d));
     if (r === (last.screenRound || 0)) return false;
-    last.screenRound = r; save(KEY.last, last); renderPresent(); markCurrent(!presentOpen());
+    last.screenRound = r; persist(); renderSaved(); renderPresent(); markCurrent(!presentOpen());
     return true;
   }
   function markCurrent(scroll) {
@@ -489,7 +623,7 @@
   $('tPrev').onclick = function () { nextRound(-1); };
   setInterval(function () { if (timer.endsAt) updateTimer(); }, 250);
 
-  function renderAll() { renderLists(); renderChips(); renderRounds(); renderInfo(); renderTags(); renderResults(); }
+  function renderAll() { renderSaved(); renderLists(); renderChips(); renderRounds(); renderInfo(); renderTags(); renderResults(); }
   $('stations').value = settings.stations || 6;
   $('stationNames').value = settings.stationNames || '';
   renderAll();

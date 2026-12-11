@@ -13,6 +13,8 @@ A round timer stays at the top of the screen as you scroll. It is one row that n
 
 The summary line (pair repeats, balance, keep-apart) sits in a closed **Mix details** panel under Make rotation, out of the students' view. Printouts show only the class and date.
 
+**💾 Save** keeps the rotation by name in this browser and locks it, so Re-roll can't replace it (tap 🔒 to unlock). Saved rotations are listed at the top of the page with the round you're on. To use one on another computer, download the **⬇ CSV** and use **Load from a CSV** there.
+
 Views: by round and by student. Print or save as PDF, download a CSV, or copy as text.
 
 ## Privacy

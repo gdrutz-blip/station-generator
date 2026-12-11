@@ -335,18 +335,24 @@
     }
     if (!names.length) return null;
     var labels = [];
-    cells.forEach(function (c) { c.forEach(function (l) { if (labels.indexOf(l) < 0) labels.push(l); }); });
+    cells.forEach(function (c) { c.forEach(function (l) { if (l && l !== NOT_HERE && labels.indexOf(l) < 0) labels.push(l); }); });
     function num(l) { var m = /^(\d+)\./.exec(l) || /^Station (\d+)$/.exec(l); return m ? +m[1] : 1e9; }
     labels.sort(function (a, b) { return num(a) - num(b) || a.localeCompare(b); });
     var assign = cells.map(function (c) { return c.map(function (l) { return labels.indexOf(l); }); });
-    // Pair counts for the summary.
-    var tog = {}, maxT = 0, hist = {};
-    for (var rr = 0; rr < R; rr++) for (var a = 0; a < names.length; a++) for (var b = a + 1; b < names.length; b++)
-      if (assign[a][rr] === assign[b][rr]) { var k = a + ',' + b; tog[k] = (tog[k] || 0) + 1; }
-    var always = 0;
-    Object.keys(tog).forEach(function (k) { var c = tog[k]; if (R > 2 && c === R) { always++; return; } hist[c] = (hist[c] || 0) + 1; if (c > maxT) maxT = c; });
+    var ps = pairStats(assign, R, true);
     return { className: '', date: today(), names: names, labels: labels, assign: assign, stations: labels.length, rounds: R,
-      stats: { maxTogether: maxT, histogram: hist, apartBroken: 0, loneGroups: 0, togetherBroken: 0 }, apartCount: 0, togetherCount: always, balanced: false, screenRound: 0 };
+      stats: { maxTogether: ps.max, histogram: ps.hist, apartBroken: 0, loneGroups: 0, togetherBroken: 0 }, apartCount: 0, togetherCount: ps.always, balanced: false, screenRound: 0 };
+  }
+  var NOT_HERE = 'Not here';
+  // How often each pair meets (students marked -1 that round aren't there).
+  function pairStats(assign, R, skipAlways) {
+    var tog = {}, max = 0, hist = {}, always = 0;
+    for (var r = 0; r < R; r++) for (var a = 0; a < assign.length; a++) {
+      if (assign[a][r] < 0) continue;
+      for (var b = a + 1; b < assign.length; b++) if (assign[a][r] === assign[b][r]) { var k = a + ',' + b; tog[k] = (tog[k] || 0) + 1; }
+    }
+    Object.keys(tog).forEach(function (k) { var c = tog[k]; if (skipAlways && R > 2 && c === R) { always++; return; } hist[c] = (hist[c] || 0) + 1; if (c > max) max = c; });
+    return { max: max, hist: hist, always: always };
   }
   $('loadCsv').onchange = function () {
     var f = this.files[0]; this.value = ''; if (!f) return;
@@ -370,7 +376,7 @@
   // ---------- results ----------
   function groupsFor(r) {
     var g = []; for (var s = 0; s < last.stations; s++) g.push([]);
-    last.names.forEach(function (n, i) { g[last.assign[i][r]].push(n); });
+    last.names.forEach(function (n, i) { var st = last.assign[i][r]; if (st >= 0) g[st].push(n); });
     g.forEach(function (x) { x.sort(function (a, b) { return a.localeCompare(b); }); });
     return g;
   }
@@ -397,12 +403,16 @@
     }
     if (last.balanced) msg += st.loneGroups ? ' Balanced in all but ' + st.loneGroups + ' group' + (st.loneGroups > 1 ? 's' : '') + (Math.floor(n / last.stations) <= 3 ? ' (groups of 3 are hard to balance).' : '.') : ' Every group is balanced.';
     if (last.apartCount) msg += st.apartBroken ? ' ⚠ ' + st.apartBroken + ' keep-apart pair(s) couldn\'t be separated.' : ' All keep-apart pairs are separated.';
+    if (last.late && last.late.length) msg += ' Joined late: ' + last.late.join(', ') + '.';
+    var gone = last.names.filter(function (n, i) { return last.assign[i][last.rounds - 1] < 0 && (last.late || []).indexOf(n) < 0; });
+    if (gone.length) msg += ' Left early: ' + gone.join(', ') + '.';
     renderSaveState();
     $('detailsBox').hidden = false;
     if (last.togetherCount) msg += st.togetherBroken ? ' ⚠ ' + st.togetherBroken + ' keep-together pair(s) were split in some rounds.' : ' Keep-together groups stay together every round.';
     $('summary').textContent = msg;
     $('detailsLabel').textContent = 'ⓘ Mix details (only you see this)' + (st.apartBroken || st.togetherBroken ? ' ⚠' : '');
     $('printTitle').textContent = (last.className ? last.className + ', ' : '') + last.date;
+    renderLate();
 
     var br = $('byRound'); br.innerHTML = '';
     for (var r = 0; r < last.rounds; r++) {
@@ -421,7 +431,10 @@
     t.appendChild(head);
     last.names.map(function (n, i) { return [n, i]; }).sort(function (a, b) { return a[0].localeCompare(b[0]); }).forEach(function (p) {
       var tr = el('tr'); tr.appendChild(el('td', null, p[0]));
-      last.assign[p[1]].forEach(function (s) { var td = el('td', 'st', last.labels[s]); td.style.background = 'var(--c' + (s % 12) + ')'; td.style.printColorAdjust = 'exact'; tr.appendChild(td); });
+      last.assign[p[1]].forEach(function (s) {
+        if (s < 0) { tr.appendChild(el('td', 'st gone', '—')); return; }
+        var td = el('td', 'st', last.labels[s]); td.style.background = 'var(--c' + (s % 12) + ')'; td.style.printColorAdjust = 'exact'; tr.appendChild(td);
+      });
       t.appendChild(tr);
     });
     wrap.appendChild(t); bs.appendChild(wrap);
@@ -483,7 +496,7 @@
   function moveRound(d) {
     var r = Math.max(0, Math.min(last.rounds - 1, (last.screenRound || 0) + d));
     if (r === (last.screenRound || 0)) return false;
-    last.screenRound = r; persist(); renderSaved(); renderPresent(); markCurrent(!presentOpen());
+    last.screenRound = r; persist(); renderSaved(); renderLate(); renderPresent(); markCurrent(!presentOpen());
     return true;
   }
   function markCurrent(scroll) {
@@ -515,6 +528,102 @@
   document.querySelectorAll('.tab').forEach(function (t) { t.onclick = function () { setView(t.getAttribute('data-view')); }; });
   $('print').onclick = function () { window.print(); };
 
+  // ---------- late arrival / left early ----------
+  function rotationClass() { var l = current(); return l && last && l.name === last.className ? l : null; }
+  function renderLate() {
+    if (!last) return;
+    var r0 = last.screenRound || 0, l = rotationClass();
+    var sel = $('lateWho'); sel.innerHTML = '';
+    sel.appendChild(el('option', null, l ? 'Pick a student…' : 'Type a name →')).value = '';
+    if (l) l.students.forEach(function (n) { if (last.names.indexOf(n) < 0) sel.appendChild(el('option', null, n)).value = n; });
+    var lw = $('leftWho'); lw.innerHTML = '';
+    lw.appendChild(el('option', null, 'Who left?')).value = '';
+    last.names.map(function (n, i) { return [n, i]; }).sort(function (a, b) { return a[0].localeCompare(b[0]); }).forEach(function (p) {
+      if (last.assign[p[1]][r0] >= 0) lw.appendChild(el('option', null, p[0])).value = String(p[1]);
+    });
+    $('lateAdd').textContent = 'Add from round ' + (r0 + 1);
+    $('leftBtn').textContent = 'Gone from round ' + (r0 + 1);
+  }
+  // Pick a different station for each round from r0 on: smallest groups first, then
+  // keep-apart, balance and people they've already met. Nobody else moves.
+  function placeLate(x, r0) {
+    var R = last.rounds, S = last.stations, rounds = [];
+    for (var r = r0; r < R; r++) rounds.push(r);
+    var names = last.names, l = rotationClass();
+    var ap = apartPairs(names).pairs, tg = togetherGroups(names).groups;
+    var apartOf = {}; ap.forEach(function (p) { if (p[0] === x) apartOf[p[1]] = 1; if (p[1] === x) apartOf[p[0]] = 1; });
+    var partner = null; tg.forEach(function (g) { if (g.indexOf(x) >= 0) g.forEach(function (y) { if (y !== x && partner == null) partner = y; }); });
+    var tags = l && l.balance && l.tags ? names.map(function (n) { return l.tags[n] || 0; }) : null;
+    var members = rounds.map(function (r) {
+      var g = []; for (var st = 0; st < S; st++) g.push([]);
+      names.forEach(function (n, i) { if (i !== x && last.assign[i][r] >= 0) g[last.assign[i][r]].push(i); });
+      return g;
+    });
+    function lone(g) { if (!tags) return 0; var a = 0, b = 0; g.forEach(function (i) { if (tags[i] === 1) a++; else if (tags[i] === 2) b++; }); return (a === 1) + (b === 1); }
+    function cost(pick) {
+      var c = 0, met = {};
+      pick.forEach(function (st, k) {
+        var g = members[k], sizes = g.map(function (m) { return m.length; }), min = Math.min.apply(null, sizes);
+        c += (g[st].length - min) * 100;
+        g[st].forEach(function (i) { if (apartOf[i]) c += 1000; met[i] = (met[i] || 0) + 1; });
+        if (tags) c += (lone(g[st].concat([x])) - lone(g[st])) * 120;
+      });
+      Object.keys(met).forEach(function (i) { var m = met[i]; c += m * m * m; });
+      return c;
+    }
+    if (partner != null && rounds.every(function (r) { return last.assign[partner][r] >= 0; }))
+      return rounds.map(function (r) { return last.assign[partner][r]; });
+    var all = []; for (var q = 0; q < S; q++) all.push(q);
+    var best = null, bestC = Infinity;
+    for (var t = 0; t < 60; t++) {
+      var pick = all.slice().sort(function () { return Math.random() - 0.5; }).slice(0, rounds.length), c0 = cost(pick), better = true;
+      while (better) {
+        better = false;
+        for (var i = 0; i < pick.length; i++) for (var j = 0; j < S; j++) {
+          var k = pick.indexOf(j), old = pick[i];
+          if (k === i) continue;
+          if (k >= 0) { pick[k] = old; } pick[i] = j;
+          var c1 = cost(pick);
+          if (c1 < c0) { c0 = c1; better = true; }
+          else { pick[i] = old; if (k >= 0) pick[k] = j; }
+        }
+      }
+      if (c0 < bestC) { bestC = c0; best = pick.slice(); }
+    }
+    return best;
+  }
+  function refreshStats() {
+    var ps = pairStats(last.assign, last.rounds, false);
+    last.stats.maxTogether = ps.max; last.stats.histogram = ps.hist;
+  }
+  $('lateAdd').onclick = function () {
+    if (!last) return;
+    var name = ($('lateName').value || '').trim() || $('lateWho').value;
+    if (!name) { alert('Pick or type the student who arrived.'); return; }
+    if (last.names.some(function (n) { return norm(n) === norm(name); })) { alert(name + ' is already in this rotation.'); return; }
+    var r0 = last.screenRound || 0;
+    last.names.push(name);
+    var x = last.names.length - 1, row = []; for (var r = 0; r < last.rounds; r++) row.push(-1);
+    last.assign.push(row);
+    var pick = placeLate(x, r0);
+    pick.forEach(function (st, k) { row[r0 + k] = st; });
+    last.late = (last.late || []).concat([name]);
+    // Mark them here today, if they're on the class list.
+    var l = rotationClass();
+    if (l && l.students.indexOf(name) >= 0) { var a = awaySet(); if (a[name]) { delete a[name]; awayAll[currentId] = { date: today(), names: Object.keys(a) }; save(KEY.away, awayAll); renderChips(); renderInfo(); } }
+    refreshStats(); persist(); renderResults(); markCurrent(false); renderSaved();
+    $('lateName').value = '';
+    $('lateInfo').textContent = name + ' joins round ' + (r0 + 1) + ' at ' + last.labels[pick[0]] + '.';
+  };
+  $('leftBtn').onclick = function () {
+    if (!last || $('leftWho').value === '') return;
+    var x = +$('leftWho').value, r0 = last.screenRound || 0, name = last.names[x];
+    if (!confirm('Take ' + name + ' out of round ' + (r0 + 1) + ' onward?')) return;
+    for (var r = r0; r < last.rounds; r++) last.assign[x][r] = -1;
+    refreshStats(); persist(); renderResults(); markCurrent(false); renderSaved();
+    $('lateInfo').textContent = name + ' is out from round ' + (r0 + 1) + '. Nobody else moved.';
+  };
+
   // ---------- export ----------
   function csvCell(s) { s = String(s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function download(name, text, type) {
@@ -527,7 +636,7 @@
   $('exportCsv').onclick = function () {
     var rows = [['Student'].concat(last.assign[0].map(function (_, r) { return 'Round ' + (r + 1); }))];
     last.names.map(function (n, i) { return [n, i]; }).sort(function (a, b) { return a[0].localeCompare(b[0]); }).forEach(function (p) {
-      rows.push([p[0]].concat(last.assign[p[1]].map(function (s) { return last.labels[s]; })));
+      rows.push([p[0]].concat(last.assign[p[1]].map(function (s) { return s < 0 ? NOT_HERE : last.labels[s]; })));
     });
     rows.push([]);
     for (var r = 0; r < last.rounds; r++) {

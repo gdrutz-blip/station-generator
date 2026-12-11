@@ -73,6 +73,15 @@ td.st { white-space: nowrap; }
 #results:fullscreen .timerbar { font-size: 1.2rem; }
 #results:fullscreen .ttime { font-size: 2.6rem; }
 @media (max-width: 560px) { .ttime { font-size: 1.5rem; } .tround { width: 100%; } }
+.check { display: flex; gap: 8px; align-items: center; color: var(--ink); margin: 6px 0; }
+.check input { width: 20px; height: 20px; }
+.taglist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; }
+.tagrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 0; border-bottom: 1px solid #f0f2f6; }
+.tagrow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex: none; }
+.seg button { font: inherit; border: 0; background: #fff; padding: 4px 10px; cursor: pointer; color: var(--muted); }
+.seg button.on { background: var(--ink); color: #fff; }
+.taglist.off { opacity: .5; }
 @media print {
   body { background: #fff; }
   .no-print, .tabs { display: none !important; }

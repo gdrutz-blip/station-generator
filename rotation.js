@@ -84,8 +84,15 @@
   // more than a second, and a second far more than a first.
   var APART = 1000;
   function w(c) { return c * c * c; }
+  // Optional balance: a student who is the only one of their tag in a group.
+  var LONE = 120;
+  function loneIn(g, tags) {
+    var a = 0, b = 0;
+    for (var i = 0; i < g.length; i++) { var t = tags[g[i]]; if (t === 1) a++; else if (t === 2) b++; }
+    return (a === 1 ? 1 : 0) + (b === 1 ? 1 : 0);
+  }
 
-  function solveOnce(n, S, R, apart, rnd, iters) {
+  function solveOnce(n, S, R, apart, tags, rnd, iters, initA) {
     // Start from a random Latin square: every row is a different station order,
     // and each round has every station once per row, so groups are balanced.
     var rowP = shuffle(range(S), rnd), colP = shuffle(range(S), rnd).slice(0, R), sym = shuffle(range(S), rnd);
@@ -96,6 +103,7 @@
       var row = rowP[k % S];
       for (var r = 0; r < R; r++) A[order[k]][r] = sym[(row + colP[r]) % S];
     }
+    if (initA) A = initA.map(function (a) { return Int8Array.from(a); });
 
     var P = new Int16Array(n * n);
     var buckets = [];
@@ -117,6 +125,7 @@
           d += pairCost(idx, c + sign) - pairCost(idx, c);
           P[idx] = c + sign;
         }
+        if (tags) d += sign * LONE * loneIn(g, tags);
       }
       return d;
     }
@@ -165,13 +174,14 @@
     return { A: bestA, cost: best };
   }
 
-  function stats(A, n, S, R, apart) {
-    var P = new Int16Array(n * n), hist = {}, max = 0, apartHits = 0;
+  function stats(A, n, S, R, apart, tags) {
+    var P = new Int16Array(n * n), hist = {}, max = 0, apartHits = 0, lone = 0;
     for (var r = 0; r < R; r++) {
       var b = [];
       for (var s = 0; s < S; s++) b.push([]);
       for (var i = 0; i < n; i++) b[A[i][r]].push(i);
       b.forEach(function (g) {
+        if (tags) lone += loneIn(g, tags);
         for (var x = 0; x < g.length; x++) for (var y = x + 1; y < g.length; y++) {
           var a = Math.min(g[x], g[y]), c = Math.max(g[x], g[y]);
           P[a * n + c]++;
@@ -184,7 +194,7 @@
       if (v > max) max = v;
       if (apart[a2 * n + c2] && v) apartHits++;
     }
-    return { maxTogether: max, pairsAtMax: hist[max] || 0, histogram: hist, apartBroken: apartHits };
+    return { maxTogether: max, pairsAtMax: hist[max] || 0, histogram: hist, apartBroken: apartHits, loneGroups: lone };
   }
 
   /**
@@ -202,26 +212,31 @@
       var a = Math.min(p[0], p[1]), b = Math.max(p[0], p[1]);
       if (a !== b && a >= 0 && b < n) apart[a * n + b] = 1;
     });
+    var tags = null;
+    if (opts.tags && opts.tags.some(function (t) { return t; })) tags = Int8Array.from(opts.tags.map(function (t) { return t === 1 || t === 2 ? t : 0; }));
     var hasApart = (opts.apart || []).length > 0;
-    var best = null;
-    // Try the exact construction first (many shuffles if some pairs must be kept apart).
-    for (var t = 0; t < (hasApart ? 300 : 1); t++) {
+    function key(A) { var st = stats(A, n, S, R, apart, tags); return [st.apartBroken, Math.max(3, st.maxTogether), st.loneGroups, st.maxTogether]; }
+    function better(a, b) { for (var i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return false; }
+    var best = null, bestKey = null;
+    // Try the exact construction first (many shuffles if pairs must be kept apart or groups balanced).
+    for (var t = 0; t < (hasApart || tags ? 400 : 1); t++) {
       var A0 = affine(n, S, R, rnd);
       if (!A0) break;
-      var st0 = stats(A0, n, S, R, apart);
-      if (!st0.apartBroken) { best = { A: A0 }; break; }
+      var k0 = key(A0);
+      if (!best || better(k0, bestKey)) { best = { A: A0, cost: Infinity }; bestKey = k0; }
+      if (!k0[0] && !k0[2]) break;
     }
-    if (!best) {
+    if (!best || bestKey[0] || bestKey[2]) {
       var iters = opts.iterations || 30000, restarts = opts.restarts || 4;
-      var bestMax = Infinity;
-      for (var k = 0; k < restarts || (k < restarts + 4 && bestMax > 2); k++) {
-        var res = solveOnce(n, S, R, apart, rnd, iters);
-        var mx = stats(res.A, n, S, R, apart).maxTogether;
-        if (!best || mx < bestMax || (mx === bestMax && res.cost < best.cost)) { best = res; bestMax = mx; }
+      var seedA = best && best.A;
+      for (var k = 0; k < restarts || (k < restarts + 3 && bestKey[3] > 2); k++) {
+        var res = solveOnce(n, S, R, apart, tags, rnd, iters, k === 0 ? seedA : null);
+        var kk = key(res.A).concat([res.cost]);
+        if (!best || better(kk, bestKey.concat([best.cost]))) { best = res; bestKey = kk.slice(0, 4); }
       }
     }
     var assign = best.A.map(function (row) { return Array.prototype.slice.call(row); });
-    return { assign: assign, stations: S, rounds: R, seed: seed, stats: stats(best.A, n, S, R, apart) };
+    return { assign: assign, stations: S, rounds: R, seed: seed, balanced: !!tags, stats: stats(best.A, n, S, R, apart, tags) };
   }
 
   var api = { generate: generate, _field: field };

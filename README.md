@@ -20,5 +20,6 @@ Everything runs in the browser. Class lists, attendance and rotations are kept i
 - With 2, 3, 4, 5, 7, 8, 9 or 11 stations (up to stations × (stations − 1) students, e.g. 56 for 8 stations) it uses an exact pattern where no two students are ever grouped together twice, then shuffles students, rounds and station numbers so there is no visible pattern.
 - With other counts (6, 10, 12) it searches for the best mix: pairs meet at most twice, and as few pairs as possible meet twice.
 - "Keep apart" pairs are kept out of the same group.
+- Optional "Balance groups" (teacher only, saved per class): tag students B or G and the mixer avoids leaving anyone as the only one of their tag in a group. It never shows in groups, printouts or exports. With 6 stations and 26 to 30 students it balances every group; groups of 3 (e.g. 8 stations) can't always be balanced, and the summary says how many groups weren't.
 
 Tests: `node test/test.js`

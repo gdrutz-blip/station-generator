@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Station Rotation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="no-print">
+  <h1>Station Rotation</h1>
+  <p class="sub">Everyone visits every station once, with mixed groups each round. Class lists stay on this device.</p>
+</header>
+
+<main>
+  <section class="card no-print" id="classCard">
+    <h2>1. Class</h2>
+    <div class="row">
+      <select id="listSelect" aria-label="Class list"></select>
+      <button id="newList" class="btn ghost">+ New</button>
+      <button id="editList" class="btn ghost">Edit</button>
+      <button id="deleteList" class="btn ghost danger">Delete</button>
+    </div>
+    <div id="editor" hidden>
+      <label>Class name <input id="listName" placeholder="e.g. 8A"></label>
+      <label>Students, one per line
+        <textarea id="listNames" rows="10" placeholder="Alex&#10;Ben&#10;Cindy"></textarea>
+      </label>
+      <div class="row">
+        <label class="btn ghost file">Load .txt or .csv<input type="file" id="listFile" accept=".txt,.csv,text/plain,text/csv" hidden></label>
+        <span class="hint" id="nameCount"></span>
+      </div>
+      <div class="row">
+        <button id="saveList" class="btn">Save class</button>
+        <button id="cancelEdit" class="btn ghost">Cancel</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card no-print" id="hereCard">
+    <h2>2. Who's here today <span class="hint" id="hereCount"></span></h2>
+    <p class="hint">Tap a name to mark them away. Tap again to bring them back.</p>
+    <div id="chips" class="chips"></div>
+    <div class="row"><button id="allHere" class="btn ghost">Everyone's here</button></div>
+  </section>
+
+  <section class="card no-print" id="setupCard">
+    <h2>3. Stations</h2>
+    <div class="row setup">
+      <label>Stations
+        <span class="stepper"><button class="btn ghost" data-step="-1" aria-label="Fewer stations">−</button><input id="stations" type="number" min="2" max="12" value="6"><button class="btn ghost" data-step="1" aria-label="More stations">+</button></span>
+      </label>
+      <label>Rounds
+        <select id="rounds"></select>
+      </label>
+    </div>
+    <p class="hint" id="groupInfo"></p>
+    <details>
+      <summary>Station names (optional)</summary>
+      <textarea id="stationNames" rows="6" placeholder="One per line, e.g.&#10;Microscopes&#10;Cell model&#10;Quizlet"></textarea>
+    </details>
+    <details>
+      <summary>Keep apart (optional)</summary>
+      <p class="hint">One pair per line, like <b>Alex + Ben</b>. Saved with this class.</p>
+      <textarea id="apart" rows="4" placeholder="Alex + Ben"></textarea>
+      <p class="hint" id="apartInfo"></p>
+    </details>
+    <div class="row"><button id="make" class="btn big">Make rotation</button></div>
+  </section>
+
+  <section class="card" id="results" hidden>
+    <div class="row no-print">
+      <h2 class="grow">Rotation</h2>
+      <button id="reroll" class="btn ghost">↻ Re-roll</button>
+      <button id="print" class="btn ghost">🖨 Print / PDF</button>
+      <button id="exportCsv" class="btn ghost">⬇ CSV</button>
+      <button id="copyText" class="btn ghost">📋 Copy text</button>
+    </div>
+    <p id="summary" class="summary"></p>
+    <div class="tabs no-print" role="tablist">
+      <button class="tab on" data-view="byRound">By round</button>
+      <button class="tab" data-view="byStudent">By student</button>
+      <button class="tab" data-view="screen">One round at a time</button>
+    </div>
+    <div id="byRound" class="view"></div>
+    <div id="byStudent" class="view" hidden></div>
+    <div id="screen" class="view no-print" hidden>
+      <div class="row screenbar">
+        <button id="prevRound" class="btn ghost">◀ Prev</button>
+        <span id="screenTitle" class="grow center"></span>
+        <button id="nextRound" class="btn ghost">Next ▶</button>
+        <button id="fullscreen" class="btn ghost">⛶</button>
+      </div>
+      <div id="screenGrid" class="grid big"></div>
+      <p class="hint">Arrow keys or space bar move between rounds. It remembers the round you're on, so next period you can pick up where you left off.</p>
+    </div>
+  </section>
+</main>
+<script src="rotation.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

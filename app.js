@@ -1,0 +1,309 @@
+/* Station Rotation app. Everything is stored in this browser (localStorage); nothing is sent anywhere. */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = { lists: 'sg.lists', current: 'sg.current', away: 'sg.away', settings: 'sg.settings', last: 'sg.last' };
+  function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function norm(s) { return s.trim().toLowerCase().replace(/\s+/g, ' '); }
+
+  var lists = load(KEY.lists, []);
+  var currentId = load(KEY.current, lists[0] && lists[0].id);
+  var awayAll = load(KEY.away, {});
+  var settings = load(KEY.settings, { stations: 6, rounds: 0, stationNames: '' });
+  var last = load(KEY.last, null);
+  var editingId = null;
+
+  function current() { return lists.filter(function (l) { return l.id === currentId; })[0] || null; }
+  function awaySet() {
+    var a = awayAll[currentId];
+    if (!a || a.date !== today()) return {};
+    var s = {}; a.names.forEach(function (n) { s[n] = 1; }); return s;
+  }
+  function present() { var l = current(), a = awaySet(); return l ? l.students.filter(function (n) { return !a[n]; }) : []; }
+
+  // ---------- class lists ----------
+  function parseNames(text) {
+    var lines = text.replace(/\r/g, '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    if (lines.length === 1 && lines[0].indexOf(',') >= 0) lines = lines[0].split(',');
+    lines = lines.map(function (s) { return s.replace(/^"|"$/g, '').trim(); }).filter(Boolean);
+    if (lines.length && /^(name|names|student|students|student name)$/i.test(lines[0])) lines.shift();
+    return lines;
+  }
+  function renderLists() {
+    var sel = $('listSelect'); sel.innerHTML = '';
+    if (!lists.length) { sel.appendChild(el('option', null, 'No classes yet')); sel.disabled = true; }
+    else {
+      sel.disabled = false;
+      lists.forEach(function (l) { var o = el('option', null, l.name + ' (' + l.students.length + ')'); o.value = l.id; if (l.id === currentId) o.selected = true; sel.appendChild(o); });
+    }
+    $('editList').disabled = $('deleteList').disabled = !lists.length;
+    if (!lists.length) openEditor(null);
+  }
+  function openEditor(id) {
+    editingId = id;
+    var l = id && lists.filter(function (x) { return x.id === id; })[0];
+    $('listName').value = l ? l.name : '';
+    $('listNames').value = l ? l.students.join('\n') : '';
+    $('editor').hidden = false;
+    $('cancelEdit').hidden = !lists.length;
+    countNames();
+  }
+  function countNames() { var n = parseNames($('listNames').value).length; $('nameCount').textContent = n ? n + ' students' : ''; }
+  $('listNames').addEventListener('input', countNames);
+  $('newList').onclick = function () { openEditor(null); $('listName').focus(); };
+  $('editList').onclick = function () { if (currentId) openEditor(currentId); };
+  $('cancelEdit').onclick = function () { $('editor').hidden = true; };
+  $('deleteList').onclick = function () {
+    var l = current(); if (!l || !confirm('Delete the class "' + l.name + '" from this device?')) return;
+    lists = lists.filter(function (x) { return x.id !== l.id; }); delete awayAll[l.id];
+    currentId = lists[0] && lists[0].id; save(KEY.lists, lists); save(KEY.current, currentId); save(KEY.away, awayAll);
+    renderAll();
+  };
+  $('listFile').onchange = function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      var rows = String(r.result).replace(/\r/g, '').split('\n').filter(function (s) { return s.trim(); });
+      // CSV with several columns: use the first column, or join First,Last columns.
+      var names = rows.map(function (row) {
+        var cells = row.split(/,|\t/).map(function (c) { return c.replace(/^"|"$/g, '').trim(); });
+        return cells.length >= 2 && cells[1] && /first/i.test(rows[0]) ? cells.join(' ') : cells[0];
+      });
+      $('listNames').value = names.join('\n');
+      if (!$('listName').value) $('listName').value = f.name.replace(/\.[^.]+$/, '');
+      countNames();
+    };
+    r.readAsText(f); e.target.value = '';
+  };
+  $('saveList').onclick = function () {
+    var names = parseNames($('listNames').value);
+    var name = $('listName').value.trim() || 'Class ' + (lists.length + 1);
+    if (!names.length) { alert('Add at least one student.'); return; }
+    if (editingId) { var l = lists.filter(function (x) { return x.id === editingId; })[0]; l.name = name; l.students = names; }
+    else { editingId = 'c' + Date.now(); lists.push({ id: editingId, name: name, students: names, apart: '' }); }
+    currentId = editingId; save(KEY.lists, lists); save(KEY.current, currentId);
+    $('editor').hidden = true; renderAll();
+  };
+  $('listSelect').onchange = function () { currentId = this.value; save(KEY.current, currentId); renderAll(); };
+
+  // ---------- attendance ----------
+  function renderChips() {
+    var box = $('chips'); box.innerHTML = '';
+    var l = current(), a = awaySet();
+    if (!l) { $('hereCount').textContent = ''; return; }
+    l.students.forEach(function (n) {
+      var b = el('button', 'chip' + (a[n] ? ' away' : ''), n);
+      b.onclick = function () {
+        var s = awaySet(); if (s[n]) delete s[n]; else s[n] = 1;
+        awayAll[currentId] = { date: today(), names: Object.keys(s) }; save(KEY.away, awayAll); renderChips(); renderInfo();
+      };
+      box.appendChild(b);
+    });
+    var away = Object.keys(a).length;
+    $('hereCount').textContent = '· ' + (l.students.length - away) + ' here' + (away ? ', ' + away + ' away' : '');
+  }
+  $('allHere').onclick = function () { delete awayAll[currentId]; save(KEY.away, awayAll); renderChips(); renderInfo(); };
+
+  // ---------- setup ----------
+  function S() { return Math.max(2, Math.min(12, parseInt($('stations').value, 10) || 6)); }
+  function renderRounds() {
+    var sel = $('rounds'), s = S(), want = settings.rounds && settings.rounds < s ? settings.rounds : 0;
+    sel.innerHTML = '';
+    var o = el('option', null, 'All ' + s + ' (every station once)'); o.value = 0; sel.appendChild(o);
+    for (var r = s - 1; r >= 1; r--) { var x = el('option', null, r + ' (' + r + ' different stations each)'); x.value = r; if (r === want) x.selected = true; sel.appendChild(x); }
+  }
+  function renderInfo() {
+    var n = present().length, s = S();
+    if (!n) { $('groupInfo').textContent = ''; return; }
+    var lo = Math.floor(n / s), hi = Math.ceil(n / s);
+    $('groupInfo').textContent = n + ' students at ' + s + ' stations: groups of ' + (lo === hi ? lo : lo + ' to ' + hi) + '.' + (n < s ? ' Some stations will be empty each round.' : '');
+    var l = current(); if (l && document.activeElement !== $('apart')) $('apart').value = l.apart || '';
+    checkApart();
+  }
+  function stepStations(d) { $('stations').value = Math.max(2, Math.min(12, S() + d)); stationsChanged(); }
+  function stationsChanged() { settings.stations = S(); save(KEY.settings, settings); renderRounds(); renderInfo(); }
+  document.querySelectorAll('[data-step]').forEach(function (b) { b.onclick = function () { stepStations(+b.getAttribute('data-step')); }; });
+  $('stations').onchange = stationsChanged;
+  $('rounds').onchange = function () { settings.rounds = +this.value; save(KEY.settings, settings); };
+  $('stationNames').oninput = function () { settings.stationNames = this.value; save(KEY.settings, settings); };
+
+  function apartPairs(names) {
+    var idx = {}; names.forEach(function (n, i) { idx[norm(n)] = i; });
+    var pairs = [], unknown = [];
+    ($('apart').value || '').split('\n').forEach(function (line) {
+      if (!line.trim()) return;
+      var parts = line.split(/\s*(?:\+|&|,|\/|\band\b)\s*/i).map(norm).filter(Boolean);
+      if (parts.length < 2) { unknown.push(line.trim()); return; }
+      var ids = parts.map(function (p) { return idx[p]; });
+      parts.forEach(function (p, k) { if (ids[k] === undefined && unknown.indexOf(p) < 0) unknown.push(p); });
+      for (var a = 0; a < ids.length; a++) for (var b = a + 1; b < ids.length; b++) if (ids[a] !== undefined && ids[b] !== undefined) pairs.push([ids[a], ids[b]]);
+    });
+    return { pairs: pairs, unknown: unknown };
+  }
+  function checkApart() {
+    var r = apartPairs(present());
+    $('apartInfo').textContent = r.unknown.length ? 'Not matched (away or spelled differently): ' + r.unknown.join(', ') : (r.pairs.length ? r.pairs.length + ' pair(s) will be kept apart.' : '');
+  }
+  $('apart').oninput = function () { var l = current(); if (l) { l.apart = this.value; save(KEY.lists, lists); } checkApart(); };
+
+  function stationLabels(s) {
+    var given = settings.stationNames.split('\n').map(function (x) { return x.trim(); });
+    var out = [];
+    for (var i = 0; i < s; i++) out.push(given[i] ? (i + 1) + '. ' + given[i] : 'Station ' + (i + 1));
+    return out;
+  }
+
+  // ---------- generate ----------
+  function make() {
+    var names = present(), s = S();
+    if (!names.length) { alert('Add a class first, or mark someone as here.'); return; }
+    var btns = [$('make'), $('reroll')];
+    btns.forEach(function (b) { b.disabled = true; });
+    $('make').textContent = 'Mixing groups…';
+    setTimeout(function () {
+      var ap = apartPairs(names);
+      var res = Rotation.generate({ count: names.length, stations: s, rounds: +$('rounds').value || s, apart: ap.pairs });
+      var l = current();
+      last = { className: l ? l.name : '', date: today(), names: names, labels: stationLabels(s), assign: res.assign,
+        stations: res.stations, rounds: res.rounds, stats: res.stats, apartCount: ap.pairs.length, screenRound: 0 };
+      save(KEY.last, last);
+      btns.forEach(function (b) { b.disabled = false; });
+      $('make').textContent = 'Make rotation';
+      renderResults(); setView('byRound');
+      $('results').scrollIntoView({ behavior: 'smooth' });
+    }, 30);
+  }
+  $('make').onclick = make;
+  $('reroll').onclick = function () { if (!last || confirm('Make a new mix? The current rotation will be replaced.')) make(); };
+
+  // ---------- results ----------
+  function groupsFor(r) {
+    var g = []; for (var s = 0; s < last.stations; s++) g.push([]);
+    last.names.forEach(function (n, i) { g[last.assign[i][r]].push(n); });
+    g.forEach(function (x) { x.sort(function (a, b) { return a.localeCompare(b); }); });
+    return g;
+  }
+  function stationCard(label, members, s) {
+    var c = el('div', 'station' + (members.length ? '' : ' empty'));
+    c.style.background = 'var(--c' + (s % 12) + ')';
+    c.appendChild(el('div', 'name', label));
+    var ul = el('ul');
+    if (!members.length) ul.appendChild(el('li', null, '(nobody this round)'));
+    members.forEach(function (m) { ul.appendChild(el('li', null, m)); });
+    c.appendChild(ul); return c;
+  }
+  function renderResults() {
+    if (!last) { $('results').hidden = true; return; }
+    $('results').hidden = false;
+    var st = last.stats, n = last.names.length;
+    var lo = Math.floor(n / last.stations), hi = Math.ceil(n / last.stations);
+    var msg = (last.className ? last.className + ', ' : '') + last.date + ': ' + n + ' students, ' + last.stations + ' stations, ' + last.rounds + ' rounds, groups of ' + (lo === hi ? lo : lo + '–' + hi) + '. ';
+    if (st.maxTogether <= 1) msg += 'No two students are grouped together more than once.';
+    else {
+      var twice = st.histogram[st.maxTogether] || 0;
+      msg += 'No two students are grouped together more than ' + (st.maxTogether === 2 ? 'twice' : st.maxTogether + ' times') + ' (' + twice + ' pairs meet ' + (st.maxTogether === 2 ? 'twice' : st.maxTogether + ' times') + ').';
+    }
+    if (last.apartCount) msg += st.apartBroken ? ' ⚠ ' + st.apartBroken + ' keep-apart pair(s) couldn\'t be separated.' : ' All keep-apart pairs are separated.';
+    $('summary').textContent = msg;
+
+    var br = $('byRound'); br.innerHTML = '';
+    for (var r = 0; r < last.rounds; r++) {
+      var box = el('div', 'round'); box.appendChild(el('h3', null, 'Round ' + (r + 1)));
+      var grid = el('div', 'grid'); var g = groupsFor(r);
+      g.forEach(function (m, s) { grid.appendChild(stationCard(last.labels[s], m, s)); });
+      box.appendChild(grid); br.appendChild(box);
+    }
+
+    var bs = $('byStudent'); bs.innerHTML = '';
+    bs.appendChild(el('p', 'hint no-print', 'Each student\'s station for every round.'));
+    var wrap = el('div', 'tablewrap'), t = el('table'), head = el('tr');
+    head.appendChild(el('th', null, 'Student'));
+    for (var r2 = 0; r2 < last.rounds; r2++) head.appendChild(el('th', null, 'Round ' + (r2 + 1)));
+    t.appendChild(head);
+    last.names.map(function (n, i) { return [n, i]; }).sort(function (a, b) { return a[0].localeCompare(b[0]); }).forEach(function (p) {
+      var tr = el('tr'); tr.appendChild(el('td', null, p[0]));
+      last.assign[p[1]].forEach(function (s) { var td = el('td', 'st', last.labels[s]); td.style.background = 'var(--c' + (s % 12) + ')'; td.style.printColorAdjust = 'exact'; tr.appendChild(td); });
+      t.appendChild(tr);
+    });
+    wrap.appendChild(t); bs.appendChild(wrap);
+    renderScreen();
+  }
+
+  function renderScreen() {
+    if (!last) return;
+    var r = Math.max(0, Math.min(last.rounds - 1, last.screenRound || 0));
+    $('screenTitle').textContent = 'Round ' + (r + 1) + ' of ' + last.rounds;
+    $('prevRound').disabled = r === 0; $('nextRound').disabled = r === last.rounds - 1;
+    var grid = $('screenGrid'); grid.innerHTML = '';
+    groupsFor(r).forEach(function (m, s) { grid.appendChild(stationCard(last.labels[s], m, s)); });
+  }
+  function moveRound(d) { last.screenRound = Math.max(0, Math.min(last.rounds - 1, (last.screenRound || 0) + d)); save(KEY.last, last); renderScreen(); }
+  $('prevRound').onclick = function () { moveRound(-1); };
+  $('nextRound').onclick = function () { moveRound(1); };
+  $('fullscreen').onclick = function () {
+    var s = $('screen');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (s.requestFullscreen) s.requestFullscreen();
+  };
+  document.addEventListener('keydown', function (e) {
+    if ($('screen').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); moveRound(1); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); moveRound(-1); }
+  });
+
+  var view = 'byRound';
+  function setView(v) {
+    view = v;
+    ['byRound', 'byStudent', 'screen'].forEach(function (id) { $(id).hidden = id !== v; });
+    document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-view') === v); });
+  }
+  document.querySelectorAll('.tab').forEach(function (t) { t.onclick = function () { setView(t.getAttribute('data-view')); }; });
+  $('print').onclick = function () { window.print(); };
+
+  // ---------- export ----------
+  function csvCell(s) { s = String(s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function download(name, text, type) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function fileBase() { return ('rotation ' + (last.className || '') + ' ' + last.date).trim().replace(/[^\w\- ]+/g, '').replace(/\s+/g, '_'); }
+  $('exportCsv').onclick = function () {
+    var rows = [['Student'].concat(last.assign[0].map(function (_, r) { return 'Round ' + (r + 1); }))];
+    last.names.map(function (n, i) { return [n, i]; }).sort(function (a, b) { return a[0].localeCompare(b[0]); }).forEach(function (p) {
+      rows.push([p[0]].concat(last.assign[p[1]].map(function (s) { return last.labels[s]; })));
+    });
+    rows.push([]);
+    for (var r = 0; r < last.rounds; r++) {
+      rows.push(['Round ' + (r + 1)]);
+      groupsFor(r).forEach(function (m, s) { rows.push([last.labels[s]].concat(m)); });
+    }
+    download(fileBase() + '.csv', rows.map(function (r) { return r.map(csvCell).join(','); }).join('\n'), 'text/csv');
+  };
+  function asText() {
+    var out = [];
+    for (var r = 0; r < last.rounds; r++) {
+      out.push('Round ' + (r + 1));
+      groupsFor(r).forEach(function (m, s) { out.push('  ' + last.labels[s] + ': ' + (m.join(', ') || '(nobody)')); });
+      out.push('');
+    }
+    return out.join('\n');
+  }
+  $('copyText').onclick = function () {
+    var t = asText(), b = this;
+    function done() { b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = '📋 Copy text'; }, 1500); }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, function () { fallback(t); done(); });
+    else { fallback(t); done(); }
+  };
+  function fallback(t) { var ta = el('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); }
+
+  function renderAll() { renderLists(); renderChips(); renderRounds(); renderInfo(); renderResults(); }
+  $('stations').value = settings.stations || 6;
+  $('stationNames').value = settings.stationNames || '';
+  renderAll();
+  if (last) { setView('byRound'); }
+})();

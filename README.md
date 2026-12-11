@@ -1,0 +1,22 @@
+# Station Rotation
+
+A small website for station rotations (reviews, labs, centres).
+
+1. Paste or load a class list (saved on this device only).
+2. Tap the students who are away.
+3. Pick the number of stations (2 to 12), and add station names if you like.
+4. **Make rotation**: every student visits every station once, group sizes stay even, and groups are mixed so the same students aren't always together.
+
+Views: by round, by student, and one round at a time for the projector (it remembers the round you're on). Print or save as PDF, download a CSV, or copy as text.
+
+## Privacy
+
+Everything runs in the browser. Class lists, attendance and rotations are kept in the browser's local storage. Nothing is sent to a server, and there are no analytics or outside scripts.
+
+## How the mixing works
+
+- With 2, 3, 4, 5, 7, 8, 9 or 11 stations (up to stations × (stations − 1) students, e.g. 56 for 8 stations) it uses an exact pattern where no two students are ever grouped together twice, then shuffles students, rounds and station numbers so there is no visible pattern.
+- With other counts (6, 10, 12) it searches for the best mix: pairs meet at most twice, and as few pairs as possible meet twice.
+- "Keep apart" pairs are kept out of the same group.
+
+Tests: `node test/test.js`

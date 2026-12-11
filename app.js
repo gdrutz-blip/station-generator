@@ -252,7 +252,11 @@
     var r = last ? last.screenRound || 0 : 0;
     document.querySelectorAll('#byRound .round').forEach(function (box, i) {
       box.classList.toggle('current', i === r);
-      if (scroll && i === r && view === 'byRound' && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (scroll && i === r && view === 'byRound' && box.scrollIntoView) {
+        // Keep the round's heading just below the sticky timer bar.
+        document.documentElement.style.setProperty('--barH', ($('timerBar').offsetHeight + 12) + 'px');
+        box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     });
     updateTimer();
   }
@@ -319,6 +323,8 @@
 
   // ---------- round timer ----------
   var timer = load(KEY.timer, { minutes: 8, sound: true, endsAt: 0, left: 0 });
+  if (timer.auto === undefined) timer.auto = true;
+  var autoWait = null;
   if (!timer.left && !timer.endsAt) timer.left = timer.minutes * 60000;
   var chimed = false, audio = null;
   function remaining() { return timer.endsAt ? Math.max(0, timer.endsAt - Date.now()) : timer.left; }
@@ -339,7 +345,16 @@
     $('tNext').disabled = lastRound;
     $('tPrev').disabled = (last.screenRound || 0) === 0;
     $('tSound').setAttribute('aria-pressed', timer.sound ? 'true' : 'false');
-    if (done && !chimed) { chimed = true; if (timer.sound) chime(); }
+    $('tAuto').setAttribute('aria-pressed', timer.auto ? 'true' : 'false');
+    if (done && !chimed) {
+      chimed = true; if (timer.sound) chime();
+      if (timer.auto && !lastRound) {
+        $('tNext').textContent = 'Time! Moving on…';
+        // Short pause so everyone hears the chime, then show the next round.
+        autoWait = setTimeout(function () { autoWait = null; if (timer.auto && timer.endsAt && remaining() === 0) nextRound(1); }, 3000);
+      }
+    }
+    if (done && autoWait && timer.auto) $('tNext').textContent = 'Time! Moving on…';
   }
   function chime() {
     try {
@@ -376,8 +391,10 @@
   }
   $('tMinus').onclick = function () { changeMinutes(-1); };
   $('tPlus').onclick = function () { changeMinutes(1); };
+  $('tAuto').onclick = function () { timer.auto = !timer.auto; if (!timer.auto && autoWait) { clearTimeout(autoWait); autoWait = null; } saveTimer(); updateTimer(); };
   $('tSound').onclick = function () { timer.sound = !timer.sound; if (timer.sound) unlockAudio(); saveTimer(); updateTimer(); };
   function nextRound(d) {
+    if (autoWait) { clearTimeout(autoWait); autoWait = null; }
     var wasRunning = !!timer.endsAt;
     if (!moveRound(d)) return;
     timer.left = timer.minutes * 60000; timer.endsAt = 0; chimed = false;

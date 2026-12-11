@@ -61,12 +61,13 @@ td.st { white-space: nowrap; }
 .timerbar.low .ttime { color: #ffd166; }
 .timerbar.done { background: #b3261e; animation: flash 1s steps(2) 3; }
 .timerbar.done .ttime { color: #fff; }
+#tAuto[aria-pressed="true"] { background: #2f6fde; }
 .timerbar.done #tNext { background: #fff; color: #b3261e; font-weight: 700; }
-#tSound[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
+#tSound[aria-pressed="false"], #tAuto[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
 @keyframes flash { 50% { background: #e2574c; } }
 .round.current h3::after { content: "  ← now"; color: var(--accent); }
 .round.current .grid { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: 10px; }
-.round h3 { scroll-margin-top: 80px; }
+.round { scroll-margin-top: var(--barH, 90px); }
 #results:fullscreen { overflow: auto; border-radius: 0; padding: 16px; }
 #results:fullscreen > .row, #results:fullscreen .tabs, #results:fullscreen #summary { display: none; }
 #results:fullscreen .timerbar { font-size: 1.2rem; }

@@ -262,21 +262,65 @@
       t.appendChild(tr);
     });
     wrap.appendChild(t); bs.appendChild(wrap);
-    renderScreen();
+    renderPresent();
   }
 
-  function renderScreen() {
-    if (!last) return;
+  // ---------- present mode ----------
+  function presentOpen() { return !$('present').hidden; }
+  function renderPresent() {
+    if (!last || !presentOpen()) return;
     var r = Math.max(0, Math.min(last.rounds - 1, last.screenRound || 0));
-    $('screenTitle').textContent = 'Round ' + (r + 1) + ' of ' + last.rounds;
-    $('prevRound').disabled = r === 0; $('nextRound').disabled = r === last.rounds - 1;
-    var grid = $('screenGrid'); grid.innerHTML = '';
+    $('pTitle').textContent = (last.className ? last.className + ' · ' : '') + 'Round ' + (r + 1) + ' of ' + last.rounds;
+    var grid = $('pGrid'); grid.innerHTML = '';
     groupsFor(r).forEach(function (m, s) { grid.appendChild(stationCard(last.labels[s], m, s)); });
+    fitPresent();
   }
+  // Pick the grid shape and the biggest text size that fits every name on screen.
+  function fitPresent() {
+    var grid = $('pGrid'), S = last.stations, W = grid.clientWidth, H = grid.clientHeight;
+    if (!W || !H) return;
+    var bestC = 1, bestScore = 0;
+    for (var c = 1; c <= S; c++) {
+      var rows = Math.ceil(S / c), score = Math.min(W / c / 1.4, H / rows);
+      if (score > bestScore) { bestScore = score; bestC = c; }
+    }
+    var rowsN = Math.ceil(S / bestC);
+    grid.style.gridTemplateColumns = 'repeat(' + bestC + ', 1fr)';
+    grid.style.gridTemplateRows = 'repeat(' + rowsN + ', 1fr)';
+    var cards = grid.querySelectorAll('.station');
+    function fits() { for (var i = 0; i < cards.length; i++) { var c = cards[i]; if (c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1) return false; } return true; }
+    var lo = 10, hi = 140;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; grid.style.fontSize = mid + 'px'; if (fits()) lo = mid; else hi = mid; }
+    grid.style.fontSize = lo + 'px';
+  }
+  function openPresent() {
+    if (!last) return;
+    $('presentBarSlot').appendChild($('timerBar'));
+    $('present').hidden = false;
+    document.body.style.overflow = 'hidden';
+    var el2 = $('present');
+    try { if (el2.requestFullscreen && !document.fullscreenElement) el2.requestFullscreen().catch(function () {}); } catch (e) {}
+    setBtn('tPresent', '✕', 'Exit');
+    renderPresent(); updateTimer();
+  }
+  function closePresent() {
+    if (!presentOpen()) return;
+    $('results').insertBefore($('timerBar'), $('results').firstChild);
+    $('present').hidden = true;
+    document.body.style.overflow = '';
+    setBtn('tPresent', '📺', 'Present');
+    if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} }
+    markCurrent(true);
+  }
+  $('tPresent').onclick = function () { if (presentOpen()) closePresent(); else openPresent(); };
+  $('pExit').onclick = closePresent;
+  window.addEventListener('resize', function () { if (presentOpen()) fitPresent(); });
+  document.addEventListener('fullscreenchange', function () { if (presentOpen()) setTimeout(fitPresent, 50); });
+
   function moveRound(d) {
     var r = Math.max(0, Math.min(last.rounds - 1, (last.screenRound || 0) + d));
     if (r === (last.screenRound || 0)) return false;
-    last.screenRound = r; save(KEY.last, last); renderScreen(); markCurrent(true);
+    last.screenRound = r; save(KEY.last, last); renderPresent(); markCurrent(!presentOpen());
     return true;
   }
   function markCurrent(scroll) {
@@ -291,15 +335,10 @@
     });
     updateTimer();
   }
-  $('prevRound').onclick = function () { nextRound(-1); };
-  $('nextRound').onclick = function () { nextRound(1); };
-  $('fullscreen').onclick = function () {
-    var s = $('results');
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (s.requestFullscreen) { setView('screen'); s.requestFullscreen(); }
-  };
   document.addEventListener('keydown', function (e) {
-    if ($('screen').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (!last || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (presentOpen() && e.key === 'Escape' && !document.fullscreenElement) { closePresent(); return; }
+    if (!presentOpen() && view === 'byStudent') return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); nextRound(1); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); nextRound(-1); }
   });
@@ -307,7 +346,7 @@
   var view = 'byRound';
   function setView(v) {
     view = v;
-    ['byRound', 'byStudent', 'screen'].forEach(function (id) { $(id).hidden = id !== v; });
+    ['byRound', 'byStudent'].forEach(function (id) { $(id).hidden = id !== v; });
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-view') === v); });
   }
   document.querySelectorAll('.tab').forEach(function (t) { t.onclick = function () { setView(t.getAttribute('data-view')); }; });
@@ -364,15 +403,16 @@
   function updateTimer() {
     if (!last) return;
     var ms = remaining(), bar = $('timerBar'), running = !!timer.endsAt;
-    $('tRound').textContent = 'Round ' + ((last.screenRound || 0) + 1) + ' of ' + last.rounds;
+    $('tRound').textContent = 'Round ' + ((last.screenRound || 0) + 1) + '/' + last.rounds;
+    bar.classList.remove('size-s', 'size-m', 'size-l', 'size-xl'); bar.classList.add('size-' + (timer.size || 'm'));
     $('tTime').textContent = fmt(ms);
     var done = running && ms === 0;
-    $('tStart').textContent = done ? '▶ Restart' : running ? '❚❚ Pause' : (ms < timer.minutes * 60000 && ms > 0 ? '▶ Resume' : '▶ Start');
+    setBtn('tStart', running && !done ? '❚❚' : '▶', done ? 'Restart' : running ? 'Pause' : (ms < timer.minutes * 60000 && ms > 0 ? 'Resume' : 'Start'));
     bar.classList.toggle('running', running && !done);
     bar.classList.toggle('low', running && ms > 0 && ms <= 30000);
     bar.classList.toggle('done', done);
     var lastRound = (last.screenRound || 0) >= last.rounds - 1;
-    $('tNext').textContent = done ? (lastRound ? 'Time! All rounds done' : 'Time! Next round ▶') : 'Next round ▶';
+    setBtn('tNext', lastRound ? '' : '▶', done ? (lastRound ? 'Time! All done' : 'Time! Next') : 'Next');
     $('tNext').disabled = lastRound;
     $('tPrev').disabled = (last.screenRound || 0) === 0;
     $('tSound').setAttribute('aria-pressed', timer.sound ? 'true' : 'false');
@@ -380,13 +420,23 @@
     if (done && !chimed) {
       chimed = true; if (timer.sound) chime();
       if (timer.auto && !lastRound) {
-        $('tNext').textContent = 'Time! Moving on…';
+        setBtn('tNext', '▶', 'Moving on…');
         // Short pause so everyone hears the chime, then show the next round.
         autoWait = setTimeout(function () { autoWait = null; if (timer.auto && timer.endsAt && remaining() === 0) nextRound(1); }, 3000);
       }
     }
-    if (done && autoWait && timer.auto) $('tNext').textContent = 'Time! Moving on…';
+    if (done && autoWait && timer.auto) setBtn('tNext', '▶', 'Moving on…');
   }
+  function setBtn(id, ico, lbl) {
+    var b = $(id), i = b.querySelector('.ico'), l = b.querySelector('.lbl');
+    if (i) i.textContent = ico; if (l) l.textContent = lbl;
+    b.title = lbl || b.title;
+  }
+  var SIZES = ['s', 'm', 'l', 'xl'];
+  $('tSize').onclick = function () {
+    timer.size = SIZES[(SIZES.indexOf(timer.size || 'm') + 1) % SIZES.length]; saveTimer(); updateTimer();
+    if (presentOpen()) fitPresent();
+  };
   function chime() {
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();

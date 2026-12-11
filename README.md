@@ -7,9 +7,11 @@ A small website for station rotations (reviews, labs, centres).
 3. Pick the number of stations (2 to 12), and add station names if you like.
 4. **Make rotation**: every student visits every station once, group sizes stay even, and groups are mixed so the same students aren't always together.
 
-A round timer stays at the top of the screen as you scroll: set the minutes, start or pause, and an optional chime plays at zero. **Next round** moves everyone on, scrolls to that round's groups and restarts the timer. With **Auto next** on, this happens by itself a few seconds after time is up.
+A round timer stays at the top of the screen as you scroll. It is one row that never wraps (labels turn into icons on narrow screens), and the **AA** button cycles it through four sizes. Set the minutes, start or pause, and an optional chime plays at zero. **Next** moves everyone on, scrolls to that round's groups and restarts the timer. With **Auto** on, this happens by itself a few seconds after time is up.
 
-Views: by round, by student, and one round at a time for the projector (it remembers the round you're on). Print or save as PDF, download a CSV, or copy as text.
+**Present** opens the current round full screen for the projector, with the timer along the top. Names are sized to fill the screen. Use the arrow keys or the bar's ◀ ▶ to change rounds, and ✕ or Esc to go back.
+
+Views: by round and by student. Print or save as PDF, download a CSV, or copy as text.
 
 ## Privacy
 

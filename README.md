@@ -11,6 +11,8 @@ A round timer stays at the top of the screen as you scroll. It is one row that n
 
 **Present** opens the current round full screen for the projector, with the timer along the top. Names are sized to fill the screen. Use the arrow keys or the bar's ◀ ▶ to change rounds, and ✕ or Esc to go back.
 
+The summary line (pair repeats, balance, keep-apart) sits in a closed **Mix details** panel under Make rotation, out of the students' view. Printouts show only the class and date.
+
 Views: by round and by student. Print or save as PDF, download a CSV, or copy as text.
 
 ## Privacy

@@ -74,6 +74,10 @@
       <p class="hint" id="tagInfo"></p>
     </details>
     <div class="row"><button id="make" class="btn big">Make rotation</button></div>
+    <details id="detailsBox" class="mixdetails" hidden>
+      <summary id="detailsLabel">ⓘ Mix details (only you see this)</summary>
+      <p id="summary" class="summary"></p>
+    </details>
   </section>
 
   <section class="card" id="results" hidden>
@@ -99,7 +103,7 @@
       <button id="exportCsv" class="btn ghost">⬇ CSV</button>
       <button id="copyText" class="btn ghost">📋 Copy text</button>
     </div>
-    <p id="summary" class="summary"></p>
+    <p id="printTitle" class="print-only"></p>
     <div class="tabs no-print" role="tablist">
       <button class="tab on" data-view="byRound">By round</button>
       <button class="tab" data-view="byStudent">By student</button>

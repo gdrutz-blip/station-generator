@@ -227,7 +227,7 @@
     c.appendChild(ul); return c;
   }
   function renderResults() {
-    if (!last) { $('results').hidden = true; return; }
+    if (!last) { $('results').hidden = true; $('detailsBox').hidden = true; return; }
     $('results').hidden = false;
     var st = last.stats, n = last.names.length;
     var lo = Math.floor(n / last.stations), hi = Math.ceil(n / last.stations);
@@ -240,6 +240,9 @@
     if (last.balanced) msg += st.loneGroups ? ' Balanced in all but ' + st.loneGroups + ' group' + (st.loneGroups > 1 ? 's' : '') + (Math.floor(n / last.stations) <= 3 ? ' (groups of 3 are hard to balance).' : '.') : ' Every group is balanced.';
     if (last.apartCount) msg += st.apartBroken ? ' ⚠ ' + st.apartBroken + ' keep-apart pair(s) couldn\'t be separated.' : ' All keep-apart pairs are separated.';
     $('summary').textContent = msg;
+    $('detailsBox').hidden = false;
+    $('detailsLabel').textContent = 'ⓘ Mix details (only you see this)' + (st.apartBroken ? ' ⚠' : '');
+    $('printTitle').textContent = (last.className ? last.className + ', ' : '') + last.date;
 
     var br = $('byRound'); br.innerHTML = '';
     for (var r = 0; r < last.rounds; r++) {

@@ -13,6 +13,15 @@
 </header>
 
 <main>
+  <section class="card no-print" id="savedCard">
+    <h2>Saved rotations</h2>
+    <div id="savedList" class="savedlist"></div>
+    <div class="row">
+      <label class="btn ghost file">⬆ Load from a CSV<input type="file" id="loadCsv" accept=".csv,text/csv" hidden></label>
+      <span class="hint">Use a CSV downloaded from this site (works on any computer).</span>
+    </div>
+  </section>
+
   <section class="card no-print" id="classCard">
     <h2>1. Class</h2>
     <div class="row">
@@ -83,7 +92,6 @@
   <section class="card" id="results" hidden>
     <div id="timerBar" class="timerbar no-print">
       <span id="tRound" class="tround"></span>
-      <button id="tPrev" class="tb" aria-label="Previous round" title="Previous round">◀</button>
       <button id="tMinus" class="tb" aria-label="One minute less" title="One minute less">−1</button>
       <span id="tTime" class="ttime">8:00</span>
       <button id="tPlus" class="tb" aria-label="One minute more" title="One minute more">+1</button>
@@ -91,6 +99,7 @@
       <button id="tReset" class="tb" aria-label="Reset timer" title="Reset timer">↺</button>
       <button id="tSound" class="tb" aria-pressed="true" title="Chime when time is up">🔔</button>
       <button id="tAuto" class="tb" aria-pressed="true" title="When time is up, move to the next round and restart the timer"><span class="ico">⏭</span><span class="lbl">Auto</span></button>
+      <button id="tPrev" class="tb" title="Previous round"><span class="ico">◀</span><span class="lbl">Previous</span></button>
       <button id="tNext" class="tb" title="Next round"><span class="lbl">Next</span><span class="ico">▶</span></button>
       <span class="tspacer"></span>
       <button id="tSize" class="tb" title="Change the size of this bar">A<small>A</small></button>
@@ -98,6 +107,9 @@
     </div>
     <div class="row no-print">
       <h2 class="grow">Rotation</h2>
+      <span id="savedAs" class="hint"></span>
+      <button id="saveRot" class="btn ghost">💾 Save</button>
+      <button id="lockRot" class="btn ghost" hidden></button>
       <button id="reroll" class="btn ghost">↻ Re-roll</button>
       <button id="print" class="btn ghost">🖨 Print / PDF</button>
       <button id="exportCsv" class="btn ghost">⬇ CSV</button>

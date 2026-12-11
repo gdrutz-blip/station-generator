@@ -112,6 +112,20 @@
       <button id="exportCsv" class="btn ghost">⬇ CSV</button>
       <button id="copyText" class="btn ghost">📋 Copy text</button>
     </div>
+    <details id="lateBox" class="no-print latebox">
+      <summary>👋 Late arrival or left early</summary>
+      <p class="hint">A late student joins the round you're on, then visits a different station each round, in the smallest groups. Nobody else's group changes.</p>
+      <div class="row">
+        <select id="lateWho" aria-label="Late student"></select>
+        <input id="lateName" placeholder="or type a name" aria-label="Late student's name">
+        <button id="lateAdd" class="btn">Add</button>
+      </div>
+      <div class="row">
+        <select id="leftWho" aria-label="Student who left"></select>
+        <button id="leftBtn" class="btn ghost">Left early</button>
+      </div>
+      <p class="hint" id="lateInfo"></p>
+    </details>
     <p id="printTitle" class="print-only"></p>
     <div class="tabs no-print" role="tablist">
       <button class="tab on" data-view="byRound">By round</button>

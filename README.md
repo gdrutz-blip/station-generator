@@ -15,6 +15,8 @@ The summary line (pair repeats, balance, keep-apart) sits in a closed **Mix deta
 
 **💾 Save** keeps the rotation by name in this browser and locks it, so Re-roll can't replace it (tap 🔒 to unlock). Saved rotations are listed at the bottom of the page with the round you're on. To use one on another computer, download the **⬇ CSV** and use **Load from a CSV** there.
 
+**👋 Late arrival or left early** (under the Rotation heading): a late student joins the round you're on and then visits a different station each round, in the smallest groups, away from keep-apart partners and with their keep-together partner. Someone who leaves is taken out from the round you're on. Nobody else's group changes, and the CSV marks missed rounds as "Not here".
+
 Views: by round and by student. Print or save as PDF, download a CSV, or copy as text.
 
 ## Privacy

@@ -118,3 +118,7 @@ td.st { white-space: nowrap; }
 .savedrow.on { border-color: var(--accent); background: #f2f6fe; }
 .savedrow .grow { flex: 1; min-width: 0; }
 #savedAs { align-self: center; }
+.latebox { margin: 0 0 10px; }
+.latebox .row { flex-wrap: wrap; }
+.latebox input { width: auto; flex: 1; min-width: 140px; }
+td.st.gone { color: var(--muted); text-align: center; }

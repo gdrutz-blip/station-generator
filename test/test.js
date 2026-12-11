@@ -41,6 +41,16 @@ for (const [n, S, rounds] of [[5, 6, 6], [1, 3, 3], [12, 4, 2], [40, 8, 8]]) {
   console.log(`balance 26/6: lone groups ${r.stats.loneGroups}, max together ${r.stats.maxTogether}${ok ? '' : ' FAIL'}`);
   if (!ok || r.stats.loneGroups > 2) fail++;
 }
+// keep together: pairs and a trio stay in the same group every round, sizes stay even
+for (const [n, S, tog] of [[26, 6, [[0, 1]]], [30, 6, [[0, 1], [2, 3, 4]]], [23, 8, [[5, 9]]]]) {
+  const r = R.generate({ count: n, stations: S, together: tog, apart: [[6, 7]] });
+  const ok = tog.every(g => r.assign[g[0]].every((s, k) => g.every(x => r.assign[x][k] === s)));
+  const every = r.assign.every(row => new Set(row).size === r.rounds);
+  let sizesOk = true;
+  for (let k = 0; k < r.rounds; k++) { const c = new Array(S).fill(0); r.assign.forEach(row => c[row[k]]++); if (Math.max(...c) - Math.min(...c) > 1) sizesOk = false; }
+  console.log(`together ${n}/${S}: kept ${ok}, max together ${r.stats.maxTogether}, apart broken ${r.stats.apartBroken}${ok && every && sizesOk ? '' : ' FAIL'}`);
+  if (!ok || !every || !sizesOk || r.stats.apartBroken || r.stats.togetherBroken) fail++;
+}
 // field tables are real fields
 for (const q of [2,3,4,5,7,8,9,11]) {
   const F = R._field(q);

@@ -83,6 +83,8 @@
   // Cost of a pair being together c times. Cubic, so a third meeting costs far
   // more than a second, and a second far more than a first.
   var APART = 1000;
+  // Keep-together pairs: a big cost for every round they're apart.
+  var TOG = 400;
   function w(c) { return c * c * c; }
   // Optional balance: a student who is the only one of their tag in a group.
   var LONE = 120;
@@ -92,7 +94,7 @@
     return (a === 1 ? 1 : 0) + (b === 1 ? 1 : 0);
   }
 
-  function solveOnce(n, S, R, apart, tags, rnd, iters, initA) {
+  function solveOnce(n, S, R, apart, tags, rnd, iters, initA, tog) {
     // Start from a random Latin square: every row is a different station order,
     // and each round has every station once per row, so groups are balanced.
     var rowP = shuffle(range(S), rnd), colP = shuffle(range(S), rnd).slice(0, R), sym = shuffle(range(S), rnd);
@@ -114,7 +116,7 @@
       return b;
     }
     function pc(a, b) { return a < b ? a * n + b : b * n + a; }
-    function pairCost(idx, c) { return w(c) + (apart[idx] ? APART * c : 0); }
+    function pairCost(idx, c) { if (tog && tog[idx]) return TOG * (R - c); return w(c) + (apart[idx] ? APART * c : 0); }
     // Add (sign=1) or remove (sign=-1) one round's pairs; returns cost change.
     function apply(r, sign) {
       var b = bucket(r), d = 0;
@@ -174,8 +176,8 @@
     return { A: bestA, cost: best };
   }
 
-  function stats(A, n, S, R, apart, tags) {
-    var P = new Int16Array(n * n), hist = {}, max = 0, apartHits = 0, lone = 0;
+  function stats(A, n, S, R, apart, tags, tog) {
+    var P = new Int16Array(n * n), hist = {}, max = 0, apartHits = 0, lone = 0, togMiss = 0;
     for (var r = 0; r < R; r++) {
       var b = [];
       for (var s = 0; s < S; s++) b.push([]);
@@ -190,16 +192,19 @@
     }
     for (var a2 = 0; a2 < n; a2++) for (var c2 = a2 + 1; c2 < n; c2++) {
       var v = P[a2 * n + c2];
+      if (apart[a2 * n + c2] && v) apartHits++;
+      if (tog && tog[a2 * n + c2]) { if (v < R) togMiss++; continue; } // together on purpose
       hist[v] = (hist[v] || 0) + 1;
       if (v > max) max = v;
-      if (apart[a2 * n + c2] && v) apartHits++;
     }
-    return { maxTogether: max, pairsAtMax: hist[max] || 0, histogram: hist, apartBroken: apartHits, loneGroups: lone };
+    return { maxTogether: max, pairsAtMax: hist[max] || 0, histogram: hist, apartBroken: apartHits, loneGroups: lone, togetherBroken: togMiss };
   }
 
   /**
    * opts: { count: number of students, stations, rounds (<= stations),
-   *         apart: [[i, j], ...] pairs to keep apart, seed, iterations, restarts }
+   *         apart: [[i, j], ...] pairs to keep apart,
+   *         together: [[i, j, ...], ...] students to keep in the same group every round,
+   *         tags, seed, iterations, restarts }
    * returns { assign: assign[student][round] = station index, stats }
    */
   function generate(opts) {
@@ -214,29 +219,37 @@
     });
     var tags = null;
     if (opts.tags && opts.tags.some(function (t) { return t; })) tags = Int8Array.from(opts.tags.map(function (t) { return t === 1 || t === 2 ? t : 0; }));
+    var tog = null;
+    (opts.together || []).forEach(function (g) {
+      for (var x = 0; x < g.length; x++) for (var y = x + 1; y < g.length; y++) {
+        var a = Math.min(g[x], g[y]), b = Math.max(g[x], g[y]);
+        if (a !== b && a >= 0 && b < n) { tog = tog || new Uint8Array(n * n); tog[a * n + b] = 1; }
+      }
+    });
     var hasApart = (opts.apart || []).length > 0;
-    function key(A) { var st = stats(A, n, S, R, apart, tags); return [st.apartBroken, Math.max(3, st.maxTogether), st.loneGroups, st.maxTogether]; }
+    function key(A) { var st = stats(A, n, S, R, apart, tags, tog); return [st.apartBroken + st.togetherBroken, Math.max(3, st.maxTogether), st.loneGroups, st.maxTogether]; }
     function better(a, b) { for (var i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return false; }
     var best = null, bestKey = null;
     // Try the exact construction first (many shuffles if pairs must be kept apart or groups balanced).
-    for (var t = 0; t < (hasApart || tags ? 400 : 1); t++) {
+    // (The exact pattern never repeats a pair, so it can't keep anyone together.)
+    for (var t = 0; t < (tog ? 0 : hasApart || tags ? 400 : 1); t++) {
       var A0 = affine(n, S, R, rnd);
       if (!A0) break;
       var k0 = key(A0);
       if (!best || better(k0, bestKey)) { best = { A: A0, cost: Infinity }; bestKey = k0; }
       if (!k0[0] && !k0[2]) break;
     }
-    if (!best || bestKey[0] || bestKey[2]) {
+    if (!best || bestKey[0] || bestKey[2] || tog) {
       var iters = opts.iterations || 30000, restarts = opts.restarts || 4;
       var seedA = best && best.A;
       for (var k = 0; k < restarts || (k < restarts + 3 && bestKey[3] > 2); k++) {
-        var res = solveOnce(n, S, R, apart, tags, rnd, iters, k === 0 ? seedA : null);
+        var res = solveOnce(n, S, R, apart, tags, rnd, iters, k === 0 ? seedA : null, tog);
         var kk = key(res.A).concat([res.cost]);
         if (!best || better(kk, bestKey.concat([best.cost]))) { best = res; bestKey = kk.slice(0, 4); }
       }
     }
     var assign = best.A.map(function (row) { return Array.prototype.slice.call(row); });
-    return { assign: assign, stations: S, rounds: R, seed: seed, balanced: !!tags, stats: stats(best.A, n, S, R, apart, tags) };
+    return { assign: assign, stations: S, rounds: R, seed: seed, balanced: !!tags, stats: stats(best.A, n, S, R, apart, tags, tog) };
   }
 
   var api = { generate: generate, _field: field };

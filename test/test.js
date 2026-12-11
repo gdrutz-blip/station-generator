@@ -33,6 +33,14 @@ for (const [n, S, rounds] of [[5, 6, 6], [1, 3, 3], [12, 4, 2], [40, 8, 8]]) {
   console.log(`n=${n} S=${S} rounds=${rounds}: ${ok ? 'ok' : 'FAIL'} max=${r.stats.maxTogether}`);
   if (!ok) fail++;
 }
+// balance: 26 students, half tagged each way, 6 stations
+{
+  const tags = Array.from({ length: 26 }, (_, i) => (i % 2) + 1);
+  const r = R.generate({ count: 26, stations: 6, seed: 2, tags });
+  const ok = r.assign.every(row => new Set(row).size === 6);
+  console.log(`balance 26/6: lone groups ${r.stats.loneGroups}, max together ${r.stats.maxTogether}${ok ? '' : ' FAIL'}`);
+  if (!ok || r.stats.loneGroups > 2) fail++;
+}
 // field tables are real fields
 for (const q of [2,3,4,5,7,8,9,11]) {
   const F = R._field(q);

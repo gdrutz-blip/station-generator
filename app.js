@@ -98,14 +98,14 @@
       var b = el('button', 'chip' + (a[n] ? ' away' : ''), n);
       b.onclick = function () {
         var s = awaySet(); if (s[n]) delete s[n]; else s[n] = 1;
-        awayAll[currentId] = { date: today(), names: Object.keys(s) }; save(KEY.away, awayAll); renderChips(); renderInfo();
+        awayAll[currentId] = { date: today(), names: Object.keys(s) }; save(KEY.away, awayAll); renderChips(); renderInfo(); renderTags();
       };
       box.appendChild(b);
     });
     var away = Object.keys(a).length;
     $('hereCount').textContent = '· ' + (l.students.length - away) + ' here' + (away ? ', ' + away + ' away' : '');
   }
-  $('allHere').onclick = function () { delete awayAll[currentId]; save(KEY.away, awayAll); renderChips(); renderInfo(); };
+  $('allHere').onclick = function () { delete awayAll[currentId]; save(KEY.away, awayAll); renderChips(); renderInfo(); renderTags(); };
 
   // ---------- setup ----------
   function S() { return Math.max(2, Math.min(12, parseInt($('stations').value, 10) || 6)); }
@@ -149,6 +149,36 @@
   }
   $('apart').oninput = function () { var l = current(); if (l) { l.apart = this.value; save(KEY.lists, lists); } checkApart(); };
 
+  // ---------- balance (teacher only) ----------
+  function renderTags() {
+    var l = current(), box = $('tagList'); box.innerHTML = '';
+    if (!l) return;
+    l.tags = l.tags || {};
+    $('balanceOn').checked = !!l.balance;
+    box.classList.toggle('off', !l.balance);
+    l.students.forEach(function (n) {
+      var row = el('div', 'tagrow'); row.appendChild(el('span', null, n));
+      var seg = el('span', 'seg');
+      [['B', 1], ['G', 2], ['–', 0]].forEach(function (o) {
+        var b = el('button', (l.tags[n] || 0) === o[1] ? 'on' : '', o[0]);
+        b.type = 'button';
+        b.onclick = function () { if (o[1]) l.tags[n] = o[1]; else delete l.tags[n]; save(KEY.lists, lists); renderTags(); };
+        seg.appendChild(b);
+      });
+      row.appendChild(seg); box.appendChild(row);
+    });
+    var here = present(), b = 0, g = 0;
+    here.forEach(function (n) { if (l.tags[n] === 1) b++; else if (l.tags[n] === 2) g++; });
+    $('tagInfo').textContent = l.balance ? 'Here today: ' + b + ' B, ' + g + ' G, ' + (here.length - b - g) + ' not set.' : '';
+  }
+  $('balanceOn').onchange = function () { var l = current(); if (!l) return; l.balance = this.checked; save(KEY.lists, lists); renderTags(); };
+  function tagsFor(names) {
+    var l = current();
+    if (!l || !l.balance || !l.tags) return null;
+    var t = names.map(function (n) { return l.tags[n] || 0; });
+    return t.some(function (x) { return x; }) ? t : null;
+  }
+
   function stationLabels(s) {
     var given = settings.stationNames.split('\n').map(function (x) { return x.trim(); });
     var out = [];
@@ -165,10 +195,10 @@
     $('make').textContent = 'Mixing groups…';
     setTimeout(function () {
       var ap = apartPairs(names);
-      var res = Rotation.generate({ count: names.length, stations: s, rounds: +$('rounds').value || s, apart: ap.pairs });
+      var res = Rotation.generate({ count: names.length, stations: s, rounds: +$('rounds').value || s, apart: ap.pairs, tags: tagsFor(names) });
       var l = current();
       last = { className: l ? l.name : '', date: today(), names: names, labels: stationLabels(s), assign: res.assign,
-        stations: res.stations, rounds: res.rounds, stats: res.stats, apartCount: ap.pairs.length, screenRound: 0 };
+        stations: res.stations, rounds: res.rounds, stats: res.stats, apartCount: ap.pairs.length, balanced: res.balanced, screenRound: 0 };
       resetTimer();
       save(KEY.last, last);
       btns.forEach(function (b) { b.disabled = false; });
@@ -205,8 +235,9 @@
     if (st.maxTogether <= 1) msg += 'No two students are grouped together more than once.';
     else {
       var twice = st.histogram[st.maxTogether] || 0;
-      msg += 'No two students are grouped together more than ' + (st.maxTogether === 2 ? 'twice' : st.maxTogether + ' times') + ' (' + twice + ' pairs meet ' + (st.maxTogether === 2 ? 'twice' : st.maxTogether + ' times') + ').';
+      msg += 'No two students are grouped together more than ' + (st.maxTogether === 2 ? 'twice' : st.maxTogether + ' times') + ' (' + twice + (twice === 1 ? ' pair meets ' : ' pairs meet ') + (st.maxTogether === 2 ? 'twice' : st.maxTogether + ' times') + ').';
     }
+    if (last.balanced) msg += st.loneGroups ? ' Balanced in all but ' + st.loneGroups + ' group' + (st.loneGroups > 1 ? 's' : '') + (Math.floor(n / last.stations) <= 3 ? ' (groups of 3 are hard to balance).' : '.') : ' Every group is balanced.';
     if (last.apartCount) msg += st.apartBroken ? ' ⚠ ' + st.apartBroken + ' keep-apart pair(s) couldn\'t be separated.' : ' All keep-apart pairs are separated.';
     $('summary').textContent = msg;
 
@@ -405,7 +436,7 @@
   $('tPrev').onclick = function () { nextRound(-1); };
   setInterval(function () { if (timer.endsAt) updateTimer(); }, 250);
 
-  function renderAll() { renderLists(); renderChips(); renderRounds(); renderInfo(); renderResults(); }
+  function renderAll() { renderLists(); renderChips(); renderRounds(); renderInfo(); renderTags(); renderResults(); }
   $('stations').value = settings.stations || 6;
   $('stationNames').value = settings.stationNames || '';
   renderAll();

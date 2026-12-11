@@ -79,15 +79,18 @@
   <section class="card" id="results" hidden>
     <div id="timerBar" class="timerbar no-print">
       <span id="tRound" class="tround"></span>
-      <button id="tPrev" class="btn ghost" aria-label="Previous round">◀</button>
-      <button id="tMinus" class="btn ghost" aria-label="One minute less">−1</button>
+      <button id="tPrev" class="tb" aria-label="Previous round" title="Previous round">◀</button>
+      <button id="tMinus" class="tb" aria-label="One minute less" title="One minute less">−1</button>
       <span id="tTime" class="ttime">8:00</span>
-      <button id="tPlus" class="btn ghost" aria-label="One minute more">+1</button>
-      <button id="tStart" class="btn">▶ Start</button>
-      <button id="tReset" class="btn ghost" aria-label="Reset timer">↺</button>
-      <button id="tSound" class="btn ghost" aria-pressed="true" title="Chime when time is up">🔔</button>
-      <button id="tAuto" class="btn ghost" aria-pressed="true" title="When time is up, move to the next round and restart the timer">⏭ Auto next</button>
-      <button id="tNext" class="btn ghost">Next round ▶</button>
+      <button id="tPlus" class="tb" aria-label="One minute more" title="One minute more">+1</button>
+      <button id="tStart" class="tb go"><span class="ico">▶</span><span class="lbl">Start</span></button>
+      <button id="tReset" class="tb" aria-label="Reset timer" title="Reset timer">↺</button>
+      <button id="tSound" class="tb" aria-pressed="true" title="Chime when time is up">🔔</button>
+      <button id="tAuto" class="tb" aria-pressed="true" title="When time is up, move to the next round and restart the timer"><span class="ico">⏭</span><span class="lbl">Auto</span></button>
+      <button id="tNext" class="tb" title="Next round"><span class="lbl">Next</span><span class="ico">▶</span></button>
+      <span class="tspacer"></span>
+      <button id="tSize" class="tb" title="Change the size of this bar">A<small>A</small></button>
+      <button id="tPresent" class="tb tpresent" title="Show the current round full screen"><span class="ico">📺</span><span class="lbl">Present</span></button>
     </div>
     <div class="row no-print">
       <h2 class="grow">Rotation</h2>
@@ -100,22 +103,16 @@
     <div class="tabs no-print" role="tablist">
       <button class="tab on" data-view="byRound">By round</button>
       <button class="tab" data-view="byStudent">By student</button>
-      <button class="tab" data-view="screen">One round at a time</button>
     </div>
     <div id="byRound" class="view"></div>
     <div id="byStudent" class="view" hidden></div>
-    <div id="screen" class="view no-print" hidden>
-      <div class="row screenbar">
-        <button id="prevRound" class="btn ghost">◀ Prev</button>
-        <span id="screenTitle" class="grow center"></span>
-        <button id="nextRound" class="btn ghost">Next ▶</button>
-        <button id="fullscreen" class="btn ghost">⛶</button>
-      </div>
-      <div id="screenGrid" class="grid big"></div>
-      <p class="hint">Arrow keys move between rounds. It remembers the round you're on, so next period you can pick up where you left off.</p>
-    </div>
   </section>
 </main>
+<div id="present" class="present no-print" hidden>
+  <div id="presentBarSlot" class="pslot"></div>
+  <div class="phead"><span id="pTitle"></span><button id="pExit" class="tb" title="Leave present mode (Esc)">✕ Exit</button></div>
+  <div id="pGrid" class="pgrid"></div>
+</div>
 <script src="rotation.js"></script>
 <script src="app.js"></script>
 </body>
